@@ -93,6 +93,59 @@ mid-request would leave the order in an awkward state for the client. If you
 need a hard ceiling on individual request duration, use `server.write-timeout`
 (default `30s`).
 
+## Exit codes
+
+Hortval says why it stopped through its exit code — in a console on every
+platform, and, as a Windows service, through the fields a service manager reads.
+
+:::info Ships in v0.9.6
+The `4` code and the Windows service reporting below arrive with native service
+support. In v0.9.5, `serve` runs as a console process and uses `0`, `1` and `2`.
+:::
+
+| Code | Meaning |
+|---|---|
+| `0` | Stopped cleanly, after having served. |
+| `1` | Refused to start, or stopped on an error. The reason is on stderr and in the configured log: an invalid configuration, a database this binary will not touch, a licence that does not permit boot. |
+| `2` | The command line was wrong — an unknown flag, or a `--trace` file that could not be opened. |
+| `4` | Stopped before it ever served. Something asked it to stop — a service stop, or Ctrl+C — while it was still starting. |
+
+`4` exists so that "never started" is not reported as "ran, then stopped". A
+service manager reads the code on its own, with no log in front of it: without a
+distinct value, a boot interrupted after ten seconds looks exactly like a clean
+overnight run.
+
+### As a Windows service
+
+These are **service-specific** codes, not Win32 error codes. A stopped service
+reports two fields, and both matter:
+
+- `WIN32_EXIT_CODE` is `1066` — `ERROR_SERVICE_SPECIFIC_ERROR`. It always means
+  "the number that describes this failure is in the other field".
+- `SERVICE_EXIT_CODE` carries the value from the table above.
+
+A `WIN32_EXIT_CODE` of `0` means the service stopped with no error at all.
+
+Two values you may see there are written by Windows, not by Hortval:
+
+| Code | Meaning |
+|---|---|
+| `1053` | The service did not respond to the start or control request in time. |
+| `1067` | The process terminated unexpectedly. |
+
+Neither is something Hortval reports about itself; both describe the process
+from the outside.
+
+:::note Restart-on-failure needs one extra switch
+Windows does not treat a clean stop with a non-zero code as a failure, so the
+recovery actions configured on the service do not fire for it. If you want
+Hortval restarted on a code from the table above, enable it explicitly:
+
+```
+sc failureflag hortval 1
+```
+:::
+
 ## After a restart
 
 Run `hortval audit verify` if the audit log is enabled. The audit chain is
