@@ -9,16 +9,20 @@ Hortval stops cleanly on `SIGTERM` (Linux) and on **Ctrl+C / Ctrl+Break in a
 console** (Windows). This page describes the behaviour you can rely on, the two
 timeouts that bound it, and how to tune them.
 
-:::warning On Windows, a service stop does **not** drain — v0.9.5
-Everything below applies when Hortval is stopped by a signal it actually
-receives. **The Windows Service Control Manager is not one of them in v0.9.5**:
-the SCM handshake is not implemented, so the process is killed after about
-thirty seconds with the drain unfinished, leaving `db.sqlite-wal` /
-`db.sqlite-shm` behind.
+:::info Windows service support ships in v0.9.6
+Everything below applies when Hortval is stopped by something it actually
+receives. **In v0.9.5 the Service Control Manager is not one of them**: the SCM
+handshake is not implemented, so the process is killed after about thirty
+seconds with the drain unfinished, leaving `db.sqlite-wal` / `db.sqlite-shm`
+behind. On that release, ship as a console process or under a wrapper.
 
-Ship as a console process or under a wrapper until **v0.9.6**, which brings
-native service support. See
-[Installation → Windows service](../getting-started/installation.md#windows-service).
+**From v0.9.6 a service stop drains like any other.** Hortval also asks for the
+`PRESHUTDOWN` phase, which is the only way a drain survives a machine restart —
+and it declares the budget from your `workers.drain-timeout`, so what the
+service manager waits for is what you configured. See
+[Installation → Windows service](../getting-started/installation.md#windows-service)
+for the one step that has no default worth keeping: `hortval service
+preshutdown --timeout`.
 :::
 
 ## What happens on stop signal

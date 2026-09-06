@@ -5,6 +5,50 @@ title: Changelog
 
 # Changelog
 
+## v0.9.6 — unreleased
+
+*Runs as a service, and can prove where its messages went.*
+
+### What this release gives you
+
+- **Hortval runs as a Windows service.** It answers the Service Control Manager,
+  reports progress while it starts, drains on stop, and asks for the
+  `PRESHUTDOWN` phase so a machine restart does not cut the drain short. The
+  drain budget it announces is the one you configured in
+  `workers.drain-timeout`.
+
+  A failed start is now distinguishable from a clean stop: `sc query` shows
+  `WIN32_EXIT_CODE 1066` with a service-specific code, where a normal stop shows
+  `0`. Code `4` means the service was stopped before it ever served.
+
+- **Under the service manager, messages go to the Windows event log.** `stderr`
+  and `stdout` resolve there — the SCM attaches no console, so a write to stderr
+  fails without anyone seeing it. This includes the framed refusal banners, which
+  is the one place a plain-text message matters most. `output: file` is never
+  redirected, and neither is anything running under NSSM, a scheduled task or a
+  redirected `.bat`, where stderr is a real pipe somebody arranged.
+
+- **`logs.format` decides from the destination when you leave it empty**: text on
+  the event log, json everywhere else. A value you write is honoured everywhere.
+  See [Logging](../administration/logging.md).
+
+- **`hortval service preshutdown`** reads, and sets, the window Windows grants a
+  service at machine shutdown. The default for a service nobody configured is ten
+  seconds — shorter than the drain most installations want, and nothing reports
+  the truncation. Set it at install time.
+
+### Breaking changes
+
+- **`boot.log` is gone.** Hortval used to write a file of that name in the work
+  directory for the messages produced before the configuration was read — on a
+  guessed path, before knowing whether the account could create it.
+
+  Those messages now go to the destination the operator named, and to the
+  Windows event log when running as a service. **If your monitoring or your
+  runbooks read `boot.log`, they read a file that is no longer written.** There
+  is no replacement path to point them at: read the configured log, or the event
+  log.
+
 ## v0.9.5 - 2026-08-22
 
 **The first Hortval release.** One idea runs through it: the server no longer

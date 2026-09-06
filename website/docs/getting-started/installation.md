@@ -80,38 +80,31 @@ In production you do not want `hortval serve` running from an interactive shell 
 Run Hortval as a Windows service using `sc.exe` or [NSSM](https://nssm.cc/),
 under a **dedicated service account**.
 
-:::danger Hortval does not run as a Windows service yet — this ships in v0.9.6
-**v0.9.5 cannot be started by the Service Control Manager.** Hortval does not
-implement the SCM handshake, so a service created with `sc.exe` fails to start
-with **error 1053** — "the service did not respond to the start request in a
-timely fashion". The process does run for about thirty seconds before the SCM
-kills it, which leaves the shutdown drain unfinished and `db.sqlite-wal` /
-`db.sqlite-shm` files behind.
+:::info Native service support ships in v0.9.6
+**v0.9.5 cannot be started by the Service Control Manager**: it does not
+implement the SCM handshake, so a service created with `sc.exe` fails with
+**error 1053** and is killed after about thirty seconds, leaving the shutdown
+drain unfinished and `db.sqlite-wal` / `db.sqlite-shm` files behind. On that
+release, run `hortval serve -f <config>` in a console or under a wrapper.
 
-This is a known limitation of the first release, not a configuration mistake:
-nothing you change in `config.yml` or in the `sc.exe` line will fix it. Native
-service support — SCM handshake, Windows event log, and a `hortval diag`
-subcommand to prove where the logs went — is the headline of **v0.9.6**.
-
-**Until then**, run `hortval serve -f <config>` in a console, or under a wrapper
-that performs the SCM handshake on the binary's behalf — a scheduled task, or
-NSSM. Neither wrapper has been validated against Hortval yet.
-
-Whichever you choose, **capture stderr**. A handful of startup lines are written
-there and never reach `logs.file`, and when startup is *refused* the log file is
-not created at all — everything goes to stderr. Under the Windows SCM stderr is
-attached to nothing, so those lines are lost outright. Under NSSM, set
-`AppStderr`.
-
-The procedure below is the target shape and is correct for the account model —
-only the start step is affected.
+**From v0.9.6 the procedure below is the real one.** Hortval answers the SCM,
+reports its startup progress, drains on stop, and asks for the longer
+preshutdown window so a machine restart does not cut it short. Startup messages
+go to the Windows event log — including the framed refusal banners — so there is
+no stderr to capture any more.
 :::
 
-:::caution Do not run the service as LocalSystem
+:::caution Do not run the service as LocalSystem — it will not even start
 `sc.exe create` without `obj=` gives you LocalSystem, the highest local
 privilege. Hortval listens on the network and holds the enrollment identity for
 your CA, so that account is the wrong place for it. Give it an account whose only
 privilege on the PKI is the one it needs.
+
+And on a real CA this is not only hardening advice, it is a startup requirement:
+Hortval obtains its own TLS certificate at boot, and as LocalSystem it asks with
+the **machine account**, which is not enrolled on your template. The service then
+starts, fails and stops — `WIN32_EXIT_CODE 1066`, `SERVICE_EXIT_CODE 1`, and the
+reason in the event log.
 :::
 
 Enroll permission is granted in Active Directory, so the account has to be a
@@ -132,11 +125,26 @@ gMSA is declared:
 
 ```powershell
 sc.exe create Hortval `
-  binPath= "C:\hortval\hortval.exe -f C:\hortval\config.yml" `
+  binPath= "C:\hortval\hortval.exe serve -f C:\hortval\config.yml" `
   obj= "EXAMPLE\hortval$" password= "" start= auto
 sc.exe description Hortval "ACME server for internal ADCS"
+
+# Give the drain a window that survives a machine restart. Without this,
+# Windows allows a service ten seconds by default — shorter than the drain
+# Hortval is configured for, and a restart then cuts it, silently.
+hortval service preshutdown --name Hortval --timeout 120s
+
 sc.exe start Hortval
 ```
+
+:::note `sc` is not `sc.exe` in PowerShell
+`sc` is an alias for `Set-Content`. Type `sc.exe`, and keep the space after
+`binPath=` and `start=` — that spacing is `sc.exe` syntax, not a typo.
+:::
+
+Under a service the configuration must be **named**: `-f` is mandatory, and
+Hortval refuses to start without it. The directories searched when it is absent
+do not mean the same thing under the service account as they do in your session.
 
 Where gMSA is not available, use an ordinary domain account dedicated to
 Hortval — `obj= "EXAMPLE\svc-hortval" password= "..."` — with its password
