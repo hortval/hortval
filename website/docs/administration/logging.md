@@ -44,13 +44,98 @@ logs:
 | Field | Default | Description |
 |---|---|---|
 | `level` | `info` | Global log level: `debug`, `info`, `warn`, `error`, `off`. `off` (alias `none`) fully suppresses logs and is most useful as a per-service override. |
-| `format` | `json` | Log format: `json` or `text` |
-| `output` | `stderr` | Output destination: `stderr`, `stdout`, or `file` |
+| `format` | *(empty)* | `json`, `text`, or left empty to let the destination decide — see [Where logs go](#where-logs-go). Anything else is refused at startup. |
+| `output` | `stderr` | `stderr`, `stdout`, `file`, or `eventlog` (Windows). See [Where logs go](#where-logs-go). |
 | `file` | — | Log file path. Required if `output: file`. With rotation enabled it is a **naming base**, not a file — see [Rotation](#rotation). |
 | `rotate.max-size-mb` | `0` | Size at which a new segment is started. `0` disables rotation: a single file grows indefinitely. |
 | `rotate.max-backups` | `5` | Number of **closed** segments kept. `0` keeps only the one being written; `-1` never deletes. |
 | `services` | empty | Per-service log level overrides |
 | `tags` | empty | User-defined labels added to every log entry — useful for Grafana/Loki filtering |
+
+## Where logs go
+
+:::info Ships in v0.9.6
+Running as a Windows service, `logs.output: eventlog`, and the format rule below
+arrive with native service support.
+:::
+
+### Under the Windows Service Control Manager
+
+A service started by the SCM **has no stderr**: the handle is closed, and a write
+to it fails without an error anyone sees. So `stderr` and `stdout` resolve to the
+**Windows event log** there, under the source `Hortval`. This is the same idea as
+`stderr` landing in journald under systemd — one configuration reads the same on
+every platform.
+
+The resolution is narrow on purpose. It applies only when the SCM started the
+process **directly**. Under NSSM, a scheduled task or a redirected `.bat`, stderr
+is a real pipe somebody arranged, and nothing is redirected — write
+`output: eventlog` explicitly if you want the event log in those cases.
+
+`output: file` is never redirected: a path you named is a path you get.
+
+Hortval states the outcome once at startup, because it cannot be read from the
+YAML:
+
+```
+Logs destination resolved for this launch mode  configured=stderr effective=eventlog format=text
+```
+
+### The `format` rule
+
+An **empty** `format` means "decide from the destination": `text` on the event
+log, `json` everywhere else. A value you write is honoured everywhere, including
+on the event log — if you ship it to a SIEM, write `format: json` and you get it.
+
+The reason for the default: the event log is read by a person, in a viewer that
+wraps every entry in its own boilerplate. JSON in there is unreadable at exactly
+the moment a log is read in a hurry.
+
+### Reading them
+
+The source is not registered in the registry — that needs an elevated write, and
+Hortval never performs one at runtime. Entries are therefore prefixed by *"The
+description for Event ID '1' in Source 'Hortval' cannot be found…"*; the text
+follows, intact. `Get-WinEvent -FilterHashtable` refuses an unregistered
+provider, so filter another way.
+
+**PowerShell 7** — filter by XPath, which the log service evaluates and which
+does not need the provider to be registered:
+
+```powershell
+Get-WinEvent -LogName Application -MaxEvents 20 `
+  -FilterXPath "*[System/Provider[@Name='Hortval']]" |
+  Format-List TimeCreated, LevelDisplayName, Message
+```
+
+**Windows PowerShell 5.1** — `Get-EventLog` filters on the source directly:
+
+```powershell
+Get-EventLog -LogName Application -Source Hortval -Newest 20 |
+  Format-List TimeGenerated, EntryType, Message
+```
+
+`Get-EventLog` was never ported to PowerShell 7, so reach for the first form
+unless you know you are on 5.1.
+
+What does **not** work is scanning a fixed number of recent entries and
+filtering afterwards — `Get-WinEvent -MaxEvents 40 | Where-Object …` takes the
+40 newest events from every source, and on a busy server Hortval's are already
+past that window.
+
+:::warning `debug` and the event log
+The event log is a fixed-size ring shared with the whole system. At `level:
+debug` Hortval writes an entry per database query — enough to push other
+applications' events out of it. Use a per-service override, or `output: file`,
+when you need debug on a service.
+:::
+
+### Startup banners
+
+The framed blocks Hortval prints when it refuses to start — no licence, schema
+mismatch, cold-start expired — follow the same destination as the rest. In a
+console they go to stderr; under the SCM they arrive in the event log as a single
+entry, frame included.
 
 ## Rotation
 
@@ -185,7 +270,7 @@ This keeps up to 5 rotated files of 100 MB each (500 MB total).
 
 ## Production Recommendations
 
-- Use `format: json` for structured log ingestion (Splunk, Elastic, Loki…)
+- Use `format: json` for structured log ingestion (Splunk, Elastic, Loki…). Leaving it empty is the right choice when the same configuration runs both in a console and as a service.
 - Use `output: file` with rotation to avoid filling disk
 - Keep global level at `info` and only set `debug` on specific services when troubleshooting
 - Route logs to your SIEM — the audit log entries contain account IDs, order IDs, and operation details
