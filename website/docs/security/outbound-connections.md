@@ -13,7 +13,7 @@ it exists, and **how to turn it off entirely**.
 Short version:
 
 - In **online mode** (default), the binary's only outbound destination is
-  Hortval's licensing backend (HTTPS, on `hortval.com`). Nothing else.
+  Hortval's licensing backend (HTTPS, on `api.hortval.com`). Nothing else.
 - In **offline mode** (`license: offline: true`), the binary makes **zero**
   outbound connections. It is fully air-gappable.
 - It **never** sends your certificates, private keys, the domain names you
@@ -99,7 +99,7 @@ Trade-offs you accept offline:
 ## Verifying it yourself
 
 The surface is small and deterministic, so you can confirm it: point a network
-monitor at the host — in online mode you see only HTTPS to `hortval.com`; in
+monitor at the host — in online mode you see only HTTPS to `api.hortval.com`; in
 offline mode, nothing at all. The binary is reproducible and its dependencies
 are published — see [Dependencies & SBOM](./dependencies.md) and
 [Verifying release binaries](./verifying-binaries.md).

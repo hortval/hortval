@@ -60,6 +60,7 @@ const sidebars: SidebarsConfig = {
         'security/verifying-binaries',
         'security/outbound-connections',
         'security/cra-compliance',
+        'security/gdpr',
         'security/hardening',
       ],
     },
@@ -76,6 +77,7 @@ const sidebars: SidebarsConfig = {
         'administration/audit',
         'administration/license-enforcement',
         'administration/antivirus-edr',
+        'administration/cold-start',
       ],
     },
     {

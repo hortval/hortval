@@ -55,6 +55,8 @@
       "items": [
         "security/certificate-model",
         "security/dependencies",
+        "security/verifying-binaries",
+        "security/outbound-connections",
         "security/hardening"
       ]
     },
@@ -70,7 +72,8 @@
         "administration/shutdown",
         "administration/audit",
         "administration/license-enforcement",
-        "administration/antivirus-edr"
+        "administration/antivirus-edr",
+        "administration/cold-start"
       ]
     },
     {
