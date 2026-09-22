@@ -49,6 +49,7 @@ const sidebars: SidebarsConfig = {
         'configuration/workers',
         'configuration/rate-limiting',
         'configuration/renewal-info',
+        'configuration/service',
       ],
     },
     {
