@@ -38,7 +38,10 @@ dns-validation-profiles:
 |---|---|----------|------|---------------------------------------------|
 | `name` | — | string | Unique profile name. Referenced by issuance policies. |
 | `mode` | `local` | string | Validation mode. Only `local` is currently available. |
-| `timeout` | — | duration | Overall validation timeout.                           |
+
+:::note Validation timeouts
+How long a validation may take is set in the [`acme`](acme.md) section, not here.
+:::
 
 ### Zones
 

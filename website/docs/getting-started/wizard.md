@@ -14,7 +14,7 @@ writes a valid `config.yml` you can `serve` immediately.
 It's not a black box: every prompt shows you a sensible default in brackets and
 explains what the field does. With an ADCS authority it runs a quick, read-only
 check against your CA (is it reachable, is the template published, what key does
-it require); in `--script` mode it stays fully offline.
+it require).
 
 ## Run it
 
@@ -90,23 +90,13 @@ server:
 Whichever branch you pick, the wizard prints the final commands you need
 (typically `hortval serve`) and exits.
 
-## Replay a session
+## Reproduce a setup
 
-```bash
-hortval init --save-script /tmp/answers.txt
-```
-
-writes every answer you typed to a small text file. To regenerate the same
-configuration on another machine — or to keep a reproducible setup recipe in
-your git repo — feed it back to the wizard via stdin:
-
-```bash
-hortval init --script -o config.yml < /tmp/answers.txt
-```
-
-It's the same answers, same defaults, same output — no interactive prompts.
-Useful when you want a teammate to apply the exact same setup, or to keep a
-record of what was chosen on a server you no longer own.
+The wizard's output is the artefact: `config.yml` is plain YAML, so keeping a
+setup reproducible means keeping that file. Copy it to the next machine, edit
+the handful of values that differ — the listen address, the public URLs, the
+database path — and `serve`. There is nothing to replay, and nothing that can
+drift from what the server actually reads.
 
 ## When to use the wizard vs. write YAML by hand
 

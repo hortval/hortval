@@ -32,10 +32,63 @@ title: Changelog
   the event log, json everywhere else. A value you write is honoured everywhere.
   See [Logging](../administration/logging.md).
 
+- **Validation timeouts are yours to set**, in the new
+  [`acme`](../configuration/acme.md) section. One number is a DNS query to one
+  server, the other two bound the probes of an `http-01` and a `tls-alpn-01`
+  challenge. The total time spent resolving follows from the first one and the
+  number of servers you declared, so adding a second DNS server to a zone doubles
+  the room for resolution instead of halving each query.
+
+- **How deep an alias chain may go is yours to set**, with
+  [`acme.cname-max-hops`](../configuration/acme.md#aliases-and-cname-chains). A
+  challenge name is often a CNAME to an edge host, which may itself be a CNAME —
+  the number says how many of those links resolution follows, and it defaults to
+  the 5 that was fixed before. A CNAME loop is now reported as a loop, with the
+  chain it walked, instead of being reported as an address your `resolved-ip-policy`
+  had refused.
+
 - **`hortval service preshutdown`** reads, and sets, the window Windows grants a
   service at machine shutdown. The default for a service nobody configured is ten
   seconds — shorter than the drain most installations want, and nothing reports
   the truncation. Set it at install time.
+
+### Fixes
+
+- **The probe timeouts you set could only be lowered, never raised.** `http-timeout`
+  and `alpn-timeout` bounded the whole validation, but each individual probe also
+  carried fixed internal limits — five seconds to connect, five to wait for
+  response headers. Against a loaded farm that needed longer, raising the
+  configured value changed nothing and no message said why. The probes now have no
+  deadline of their own: the value you set is the only one that applies.
+
+- **A cluster declared on a single record could only ever renew its first node.**
+  Where a name resolved to several addresses, validation probed one of them — the
+  one the DNS server happened to list first — and gave up if the challenge was not
+  there. On a farm the ACME client places its token on one node, so whether the
+  certificate was issued depended on the order the DNS server returned, and that
+  order rotates. Every resolved address is now probed until one answers correctly,
+  two at a time.
+
+- **A DNS server reachable over only one address family stopped all validation.**
+  When `dns-server` names a host rather than an address, and that host resolves to
+  both an IPv4 and an IPv6 address, the query used to go out over whichever family
+  the operating system preferred. A broken route on that family produced no error
+  to fall back on — only a read timeout, repeated until the attempt budget ran out
+  — so nothing was issued, and the message never mentioned the family or the
+  address. Both families are now tried at once, and the message names the one that
+  stayed silent.
+
+- **A target that accepted a TLS connection and then stayed silent could stop
+  issuance for everyone.** In `tls-alpn-01`, the handshake had no deadline: a host
+  that completed the TCP connection and never spoke TLS held a worker
+  indefinitely, and enough of them left the queue with no worker free. Nothing was
+  logged. The handshake is now bounded by the validation budget.
+
+- **A DNS server that stops answering is reported.** A server reachable over one
+  family only, or a query that fails while another family answers, now produces a
+  warning naming the server — the information needed to take it out of rotation. A
+  name that simply does not exist is not a warning: it is reported on the
+  challenge, where the client reads it.
 
 ### Breaking changes
 

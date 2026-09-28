@@ -46,6 +46,7 @@ const sidebars: SidebarsConfig = {
         'configuration/policy-bindings',
         'configuration/authorities',
         'configuration/adcs',
+        'configuration/acme',
         'configuration/workers',
         'configuration/rate-limiting',
         'configuration/renewal-info',

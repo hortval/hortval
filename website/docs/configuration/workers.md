@@ -1,5 +1,5 @@
 ---
-sidebar_position: 9
+sidebar_position: 11
 title: Workers
 ---
 
@@ -57,6 +57,58 @@ Jobs are persistent — if Hortval restarts mid-processing, workers resume from 
 - If `drain-timeout` is exceeded, in-flight handlers are cancelled and process shutdown continues.
 - On **force kill** (`SIGKILL` / `kill -9`), no graceful cleanup runs. In-flight jobs remain locked until their lease expires, then are picked again by workers after restart.
 - In practice, worst-case recovery delay after force kill is approximately `lease`.
+
+## Windows: a machine shutdown has its own budget
+
+On Windows, `drain-timeout` is what **Hortval** allows itself. How long the
+operating system lets it drain during a machine shutdown is a separate,
+per-service setting — the service's *preshutdown timeout* — and it is the only
+documented lever on that window. A service registered without it carries the
+platform default, which is far shorter than the drain budget of a typical
+installation: the drain is then cut part of the way through, and Windows does not
+log the termination.
+
+`hortval install` sets it for you, from the `drain-timeout` in the configuration
+it installs, plus a margin for the final flush and process exit. It never
+*lowers* a window that is already wider than needed — that value may belong to an
+administrator, or to another product on the same host.
+
+:::warning Raising `drain-timeout` later does not change the shutdown window
+The preshutdown timeout is written into the service's registration, once. Editing
+`workers.drain-timeout` in `config.yml` changes what Hortval allows itself at the
+next restart, and changes **nothing** about how long Windows waits. Until the
+registration is updated, a machine shutdown still cuts the drain at the old
+window.
+
+After changing `workers.drain-timeout`, realign the window from an elevated
+console:
+
+```powershell
+hortval service preshutdown -f C:\ProgramData\hortval\config.yml --set
+```
+
+It reads the new budget from that configuration, names the service the
+configuration names, and computes the margin itself — there is nothing to type
+twice and nothing to work out.
+
+Without `--set` it reads and changes nothing, which is also how you learn what
+the default is on a given machine:
+
+```powershell
+hortval service preshutdown -f C:\ProgramData\hortval\config.yml
+```
+:::
+
+:::note Re-running `install` is not the way to do this
+The usual way to raise the budget is to edit the configuration Hortval already
+runs from. `install` compares the installed configuration with the one you pass
+it and **refuses** when they differ, precisely so an edit made in place is never
+overwritten without being seen — so it is the wrong tool here. Re-run `install`
+when you are installing, not when you are adjusting.
+:::
+
+Nothing on Linux corresponds to this: `systemd` bounds a stop with
+`TimeoutStopSec`, which is declared in the unit file and not by Hortval.
 
 ## Tuning
 

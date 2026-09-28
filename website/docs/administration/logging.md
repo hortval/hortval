@@ -227,11 +227,12 @@ Two names changed in 0.9.5 and have **no alias** — `Certeasy-acme-server` beca
 | `adcs-cli` | ADCS authority operations — `certreq.exe` connector (`adcs-cli`) |
 | `license` | License lifecycle (install, refresh, enforcement) |
 | `node` | Node identity (`server_id`, servers table) |
+| `resolver` | DNS resolution for challenge validation — address families, server reachability |
 | `main` | Startup and shutdown: configuration, working directory, schema gate |
 | `audit` | Tamper-evident audit log (open, rotate, chain recovery) |
 | `fakepki` | Built-in test PKI — CA generation and issuance |
 
-The list is exhaustive as of 0.9.5, and it has to be: a name absent from it is
+The list is exhaustive as of 0.9.6, and it has to be: a name absent from it is
 refused. It is kept in step with the code by a test that scans every service
 registration in the codebase, so it cannot quietly fall behind.
 
