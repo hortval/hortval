@@ -8,18 +8,27 @@ title: ACME validation
 The `acme` section sets what a challenge validation may spend, and how far it may
 walk.
 
-The three durations measure three different things: reaching a DNS server is a
-round trip on your network, while reaching the target of a challenge depends on that
-target — a loaded web server or a TLS handshake legitimately takes longer than a DNS
-answer.
+The durations measure different things: reaching a DNS server is a round trip on
+your network, while reaching the target of a challenge depends on that target — a
+loaded web server or a TLS handshake legitimately takes longer than a DNS answer.
+
+Each pair follows the same shape: you set the budget of **one** attempt at **one**
+thing, and a separate key caps the whole. Nothing divides a budget, so declaring one
+more DNS server or one more address never shortens what the others get.
 
 ## Configuration
 
 ```yaml
 acme:
-  resolve-timeout: 2s
-  http-timeout: 6s
-  alpn-timeout: 6s
+  dns-query-timeout: 2s
+  dns-resolve-timeout: 20s
+  http-requests-timeout: 6s
+  alpn-handshake-timeout: 6s
+  probe-timeout: 12s
+  probe-max-addresses: 32
+  http-redirect-max-hops: 5
+  http-redirect-ports:
+    - 443
   cname-max-hops: 5
 ```
 
@@ -31,9 +40,15 @@ defaults suit a normal deployment.
 
 | Field | Default | Type | Description |
 |---|---|---|---|
-| `resolve-timeout` | `2s` | duration | One DNS query to one server. See [How the DNS budget follows](#how-the-dns-budget-follows). |
-| `http-timeout` | `6s` | duration | The HTTP-01 probes of one challenge, every resolved address included. |
-| `alpn-timeout` | `6s` | duration | The TLS-ALPN-01 probes of one challenge, every resolved address included. |
+| `dns-query-timeout` | `2s` | duration | One DNS query to one server. See [How the DNS budget follows](#how-the-dns-budget-follows). |
+| `dns-resolve-timeout` | `20s` | duration | One whole resolution: every question, every server of the zone, every CNAME link. See [The ceiling on a whole resolution](#the-ceiling-on-a-whole-resolution). |
+| `http-requests-timeout` | `6s` | duration | Every HTTP-01 request made to **one** address, its redirect chain included. |
+| `alpn-handshake-timeout` | `6s` | duration | **One** TLS-ALPN-01 handshake. |
+| `probe-timeout` | `12s` | duration | The whole probe phase of one validation attempt, both challenge types. See [How addresses are probed](#how-addresses-are-probed). |
+| `probe-max-addresses` | `32` | integer | How many addresses one attempt probes. The next attempt continues with the ones it did not reach. |
+| `http-redirect-max-hops` | `5` | integer | How many redirects an HTTP-01 probe follows. See [Redirects](#redirects). |
+| `http-redirect-ports` | `443` | list | The ports a redirect may point at. Port 80 is always allowed and is not listed: RFC 8555 §8.3 fixes the first request of a challenge there. Each entry is a port, an inclusive range (`8000-9000`) or one of the names `http` and `https`. Written as `-` items — the parser does not accept inline lists, see the [FAQ](../reference/faq.md). |
+| `http-redirect-allow-other-address` | `false` | boolean | Lets a redirect to another host be validated on **that host's** addresses. See [Redirects to another host](#redirects-to-another-host). |
 | `cname-max-hops` | `5` | integer | How many CNAME links a name lookup follows. See [Aliases and CNAME chains](#aliases-and-cname-chains). |
 
 ## How the DNS budget follows
@@ -42,7 +57,7 @@ You set the budget of **one** query to **one** server. The total time spent
 resolving is a consequence of it:
 
 ```
-worst case for ONE question = resolve-timeout x number of servers of the zone
+worst case for ONE question = dns-query-timeout x number of servers of the zone
 ```
 
 So declaring a second DNS server in a zone doubles the time available, and leaves
@@ -56,12 +71,61 @@ so the default is already several times what even a slow one needs.
 | a `dns-01` TXT record | 1 | 4s |
 | an address, when `resolved-ip-policy` allows only IPv4 ranges — what `hortval init` generates | 1 (`A`) | 4s |
 | an address, when the policy allows both families | 2 (`A`, then `AAAA`) | 8s |
-| each CNAME link followed on the way | +3 | +12s per link |
+| each CNAME link followed, server returning the alias | +2 | +8s per link |
+| each CNAME link followed, server withholding it | +3 | +12s per link |
 
 The families are asked one after the other, not at once, and a family the policy
 could never accept is not asked at all — so an IPv4-only policy halves this by
 construction. Add the probe timeout for `http-01` and `tls-alpn-01`: an address
 resolved on an IPv4-only policy plus a 6s probe is a 10s validation.
+
+The per-link cost depends on the server because a CNAME question is only sent when the
+answer did not already carry the alias. RFC 1034 §3.6.2 requires a server to include it
+whatever the query type, so a conformant server saves one question per link.
+
+## The ceiling on a whole resolution
+
+`dns-resolve-timeout` caps one resolution end to end — every question, every server of
+the zone, every CNAME link. It is the one value that bounds the product above, and it
+does **not** multiply: five declared servers share the 10s rather than each getting
+their own.
+
+It exists because that product grows quickly. Both address families five links deep
+against two servers at `2s` is 68s of DNS for a single name, and every one of those
+seconds is a server that accepted the packet and never answered.
+
+The default is not an arbitrary round number: it is the worst case we accept to serve,
+which is a delegated `dns-01` challenge. That is the most expensive shape, because a TXT
+lookup queries **every** server of the zone and the delegation brings in a second zone:
+
+| | |
+|---|---|
+| TXT at the challenge name, zone of 4 servers | 4 x `2s` = 8s |
+| the CNAME question, if the server does not return the alias | 4 x `2s` = 8s |
+| TXT at the delegation target, zone of 2 servers | 2 x `2s` = 4s |
+| | **20s** |
+
+So if your estate is wider than that — more servers in a zone, or a raised
+`dns-query-timeout` — the same arithmetic tells you what to set.
+
+A resolution that works never meets this ceiling: a reachable DNS server answers in
+milliseconds. It bounds a failure, not normal work.
+
+When it is reached, the failure names it:
+
+```
+no answer within 20s (acme.dns-resolve-timeout): ...
+```
+
+A value below `dns-query-timeout` is refused at startup and by `hortval validate`: a
+ceiling under the budget of a single query would cut every resolution before one server
+had answered.
+
+:::note Manual edit only
+`hortval init` does not ask about this key. There is no way to choose it sensibly at
+first boot, and the default answers for every deployment we have measured. Set it by
+editing the configuration file if you need to.
+:::
 
 Which servers are actually queried depends on the record:
 
@@ -90,7 +154,8 @@ Three things it does not have to cover:
   you can act on;
 - **an alias pointing outside every configured zone** — a CNAME to a CDN you have
   not declared in `dns-validation-profiles` — fails saying so, and names the target
-  it could not follow.
+  it could not follow. See
+  [Aliases that cross a zone boundary](dns-profiles.md#aliases-that-cross-a-zone-boundary).
 
 Accepted values are 1 to 10. `0` is refused rather than silently treated as the
 default: it would mean no alias could ever be validated. Above 10, each link being a
@@ -102,17 +167,145 @@ validation's own DNS budget and never resolves.
 | Challenge | DNS | Probes |
 |---|---|---|
 | `dns-01` | the whole validation | none |
-| `http-01` | resolving the name | `http-timeout` |
-| `tls-alpn-01` | resolving the name | `alpn-timeout` |
+| `http-01` | resolving the name | `http-requests-timeout` per address, `probe-timeout` for the attempt |
+| `tls-alpn-01` | resolving the name | `alpn-handshake-timeout` per address, `probe-timeout` for the attempt |
 
-Every resolved address is probed until one answers correctly, two at a time. A
-name that resolves to several addresses — a cluster without a load balancer — is
+## How addresses are probed
+
+Every resolved address is probed until one answers **correctly** — not until one
+answers. On a farm the ACME client places its token on one node, so the others
+connect perfectly and return `404`; a name that resolves to several addresses is
 therefore validated wherever the token actually is, not wherever the DNS server
-happened to list first.
+happened to list it first.
+
+Three things bound that work, and they bound different things:
+
+| | What it bounds |
+|---|---|
+| `http-requests-timeout` / `alpn-handshake-timeout` | one address. A silent node spends its own budget and nothing more |
+| `probe-timeout` | the whole probe phase of one attempt |
+| `probe-max-addresses` | how many addresses that attempt probes |
+
+**The count matters because a budget cannot do its job.** A node that answers `404`
+answers in milliseconds, so thousands of addresses fit inside any timeout: whoever
+controls the DNS of the name would decide how many requests Hortval emits, and at
+which addresses.
+
+**The cap is a rate, not a limit on coverage.** An attempt records how many times it
+has probed each address, and the next attempt starts with the ones it has tried
+least. A name with 40 addresses is therefore fully covered in two attempts, and the
+failure of a truncated attempt says so:
+
+```
+32 of 40 addresses probed this attempt (acme.probe-max-addresses);
+the next attempt resumes with the ones it has not reached
+```
+
+Raise `probe-max-addresses` if one of your names really carries more addresses than
+that behind a single cluster. Nothing is dropped if you do not — coverage just takes
+one more attempt, ten seconds later.
 
 :::info Keep them under the job deadline
 A validation runs as a background job, so it is also bounded by
-[`workers.max-job-duration`](workers.md). Keep `resolve-timeout x servers` plus
-the largest probe timeout below it, or the job deadline cuts the validation before
-its own timeouts apply.
+[`workers.max-job-duration`](workers.md). Keep `dns-resolve-timeout` plus
+`probe-timeout` below it, or the job deadline cuts the validation before its own
+timeouts apply.
 :::
+
+## Redirects
+
+An `http-01` challenge starts on port 80, which RFC 8555 requires. A great many
+deployments answer it with a redirect — `return 301 https://$host$request_uri` is
+what most guides and control panels produce — so Hortval follows the chain.
+
+**Two rules, because a redirect may or may not preserve the path:**
+
+| What the `Location` carries | What Hortval requests |
+|---|---|
+| the challenge token still in its path | that location, unchanged — this is a dedicated ACME responder |
+| a path without the token, such as `https://example.com/` | that scheme, host and port, with the challenge path asked for again |
+
+The second rule is what makes a redirect written **without** `$request_uri` work. It
+is the commonest mistake in the field, and it otherwise makes the challenge
+impossible: the target answers `200` on `/` and has never heard of the token.
+
+**The address never changes.** Only the address being validated is contacted; the
+name in the `Location` sets the `Host` header and the TLS server name, nothing more.
+A redirect to a name that this address does not serve therefore answers `404`, and
+the failure says so, with the two ways out:
+
+- exclude `/.well-known/acme-challenge/` from the redirect, or
+- serve the token on the target as well.
+
+Note that covering `example.com` and `www.example.com` needs **two**
+authorizations, one per identifier — a redirect between them is not a substitute.
+
+A redirect whose path still carries the token is followed **as it is**, so a
+dedicated ACME responder works whether it is addressed as `/acme/<token>` or as
+`/respond?t=<token>`.
+
+## Redirects to another host
+
+`http-redirect-allow-other-address` (default `false`) decides what happens when a
+redirect names a host the validated address does not serve.
+
+| | What Hortval does |
+|---|---|
+| `false` | the redirect is followed on **the address being validated**, which is what makes a virtual-host setup work — two names on one machine. A machine that does not serve that name answers `404`, with the two ways out above |
+| `true` | the target's own host is resolved, filtered by `resolved-ip-policy` like every other address, and **its** addresses are probed |
+
+**Off is the safer posture, and it is the default.** Hortval resolves through the
+DNS servers you declared in `dns-validation-profiles`, and reaches whatever
+`resolved-ip-policy` allows — typically your internal ranges. The web server
+emitting a redirect usually sees only its own zone and its own segment. Leaving the
+key off means a redirect can never make Hortval contact a machine it would not
+already have contacted.
+
+**Turning it on is parity with public CAs, not a requirement.** RFC 8555 §8.3 says
+the server *should* follow redirects and constrains neither the port nor the host of
+a target; Hortval is conformant either way. What `true` buys is the behaviour a
+client used to from Let's Encrypt. When it is on, the boot log says so.
+
+A target discovered this way is bounded like everything else: its depth counts
+against `http-redirect-max-hops`, its port against `http-redirect-ports`, and its
+probes against `probe-max-addresses`. If its resolution is slow, the attempt does not
+wait for it — the target is remembered and the next attempt starts by resolving it.
+
+**The certificate of an `https` hop is not verified.** Requiring a valid one would
+make the challenge impossible for the installations that do not have a certificate
+yet, which are exactly the ones asking for one. The proof does not rest there: the
+token is a secret of your account.
+
+Three refusals, each naming what you can change:
+
+- **a loop** — a chain that comes back to a URL already requested — is reported as a
+  loop, immediately, and raising `http-redirect-max-hops` cannot help;
+- **a chain that runs out of hops** names `http-redirect-max-hops`;
+- **a redirect naming an address** rather than a name has nothing to resolve: with
+  `http-redirect-allow-other-address` on, that address is checked against
+  `resolved-ip-policy` and the request goes to it. If the policy excludes it, the
+  failure says so and the address is never contacted. With the key off, the redirect
+  is followed on the address being validated, as any other.
+- **a redirect to a port outside `http-redirect-ports`** names that key. Internal
+  deployments on `8443` are a real case: add the port, or a range if your targets
+  answer across one. Port 80 never needs adding — it is always allowed, because
+  that is where RFC 8555 §8.3 puts the first request of every challenge.
+
+```yaml
+acme:
+  http-redirect-ports:
+    - https         # 443
+    - 8000-9000     # inclusive
+```
+
+An entry is a port, two ports joined by `-` — the range being inclusive — or one of
+the names `http` and `https`, so you do not have to look a number up. A name cannot
+bound a range: `http-https` reads as "http or https" but would mean the 364 ports
+from 80 to 443, so it is refused and you are asked to use numbers if you meant a
+span.
+
+Whatever you list is reached **on the address being validated** and nowhere else,
+which is what bounds what a redirect can make Hortval contact.
+
+A failure shows the chain that was followed, and says when the challenge path had to
+be put back — so you can see what was requested, and where.

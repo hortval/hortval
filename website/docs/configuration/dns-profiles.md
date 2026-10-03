@@ -18,7 +18,6 @@ dns-validation-profiles:
           - "corp.internal"
         system: true
         authoritative: false
-        dnssec: false
         protocol: udp
     resolved-ip-policy:
       allow-cidrs:
@@ -53,8 +52,76 @@ Each zone entry defines which DNS zones this profile handles and how to resolve 
 | `system` | — | boolean                             | Use the system resolver for this zone            |
 | `dns-server` | — | List string                         | Explicit DNS server address (overrides system)   |
 | `authoritative` | — | boolean                             | Require authoritative responses                  |
-| `dnssec` | — | boolean                             | Require DNSSEC validation                        |
+| `dnssec` | — | boolean                             | Accepted, **not applied yet** — see the note below |
 | `protocol` | `udp` | string | DNS transport. `tcp` queries TCP directly (no UDP attempt, no fallback) — use it on networks where UDP/53 is blocked. `udp` (default; empty means `udp`) queries UDP first and falls back to TCP only if the reply is truncated. |
+
+### Aliases that cross a zone boundary
+
+A challenge name may be a CNAME whose target lies in another zone. The usual case is
+`dns-01` delegation: `_acme-challenge.www.corp.internal` is a CNAME to a token record
+held by another zone, often on another server.
+
+Two situations, and only the second one needs configuration.
+
+**The queried server resolves the target for you.** A recursive server — the default on
+an Active Directory domain controller — returns the target's records in the same answer.
+Nothing else is required.
+
+**The queried server answers only for the zones it holds.** With recursion disabled, it
+returns the CNAME and nothing more. Hortval follows the link itself, and resolution
+continues in the zone entry that matches the **target** — so that zone must be declared
+as well, with a server that can answer for it:
+
+```yaml
+dns-validation-profiles:
+  - name: internal-default
+    mode: local
+    zones:
+      # The zone the certificate is for.
+      - suffixes:
+          - "corp.internal"
+        dns-server:
+          - "10.0.0.10"
+      # The zone the _acme-challenge records are delegated to.
+      - suffixes:
+          - "acme-dns.example.net"
+        dns-server:
+          - "192.0.2.53"
+    resolved-ip-policy:
+      allow-cidrs:
+        - "10.0.0.0/8"
+```
+
+If no zone entry matches the target, resolution stops and the error names both the name
+asked for and the target it could not follow:
+
+```
+resolving _acme-challenge.www.corp.internal: no resolver zone configured for "token.acme-dns.example.net." (chain: _acme-challenge.www.corp.internal -> token.acme-dns.example.net.)
+```
+
+This applies to `system: true` the same way: the alias is read from the system resolver
+even when that resolver cannot resolve the target, so declaring the target zone with its
+own `dns-server` is what completes the resolution.
+
+It also applies to address lookups, so to `http-01` and `tls-alpn-01`: a CNAME pointing
+into an undeclared zone fails with the same error. How many links may be followed is set
+by [`acme.cname-max-hops`](acme.md#aliases-and-cname-chains).
+
+:::note DNSSEC: signed zones resolve, signatures are not verified
+A DNSSEC-signed zone resolves normally, with nothing to configure. Hortval does not ask
+for the signature records at all, so a signed zone answers exactly as an unsigned one
+would — same records, same size.
+
+What is missing is the **verification**: Hortval does not check signatures, so it cannot
+tell a forged answer from a genuine one. `dnssec: true` was meant to require that check.
+It is accepted and reported at startup as not applied, rather than enforced — enforcing a
+check that never succeeds would discard every record of the zone and no challenge could
+pass. Leave the key out unless you are tracking the feature.
+
+If you need DNSSEC enforced end to end, point the zone at a validating recursive resolver.
+That is where the guarantee belongs; an authoritative server does not validate its own
+answers.
+:::
 
 ### Resolved IP Policy
 

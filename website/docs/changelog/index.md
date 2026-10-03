@@ -33,11 +33,26 @@ title: Changelog
   See [Logging](../administration/logging.md).
 
 - **Validation timeouts are yours to set**, in the new
-  [`acme`](../configuration/acme.md) section. One number is a DNS query to one
-  server, the other two bound the probes of an `http-01` and a `tls-alpn-01`
-  challenge. The total time spent resolving follows from the first one and the
-  number of servers you declared, so adding a second DNS server to a zone doubles
-  the room for resolution instead of halving each query.
+  [`acme`](../configuration/acme.md) section, and they follow one shape: you set what
+  **one** attempt at **one** thing may spend, and a separate key caps the whole.
+  `dns-query-timeout` is one query to one server, `dns-resolve-timeout` caps a whole
+  lookup; `http-requests-timeout` and `alpn-handshake-timeout` bound one address,
+  `probe-timeout` caps the probe phase of one attempt. Nothing divides a budget, so
+  adding a second DNS server to a zone doubles the room for resolution instead of
+  halving each query, and declaring a fourth address does not shorten the probes of
+  the first three.
+
+- **How many addresses one attempt probes is yours to set**, with
+  [`acme.probe-max-addresses`](../configuration/acme.md#how-addresses-are-probed),
+  and **how far a redirect may go**, with `acme.http-redirect-max-hops` and
+  `acme.http-redirect-ports`, where an entry is a port, an inclusive range such as
+  `8000-9000`, or simply `http` and `https`. And **whether a redirect to another host
+  may be validated on that host's own addresses**, with
+  `acme.http-redirect-allow-other-address` — off by default, because off means a redirect
+  can never make Hortval contact a machine it would not already have contacted. The defaults — 32 addresses, 5 hops, port 443 — suit a normal
+  deployment; the ports are the one to look at if your internal targets answer
+  elsewhere. Port 80 is not a setting: §8.3 fixes the first request of a challenge
+  there, and a redirect back to it is always allowed.
 
 - **How deep an alias chain may go is yours to set**, with
   [`acme.cname-max-hops`](../configuration/acme.md#aliases-and-cname-chains). A
@@ -54,8 +69,33 @@ title: Changelog
 
 ### Fixes
 
-- **The probe timeouts you set could only be lowered, never raised.** `http-timeout`
-  and `alpn-timeout` bounded the whole validation, but each individual probe also
+- **An `http-01` challenge answered with a redirect to `https` could never be
+  validated.** The probe spoke only port 80 and followed at most one hop, on the same
+  host — so `return 301 https://$host$request_uri`, which most guides and control
+  panels produce, made the challenge impossible on an installation nothing else was
+  wrong with, and no number of retries changed it.
+
+  Redirects are now followed, in both directions, up to
+  `acme.http-redirect-max-hops`. A redirect that **drops** the challenge path has it
+  put back on the target, so the form written without `$request_uri` works too; one
+  that keeps the token is followed unchanged, so a dedicated ACME responder still
+  works. The address being validated is the only one contacted, whatever name the
+  redirect gives. See [Redirects](../configuration/acme.md#redirects).
+
+- **A cluster whose first nodes were silent was never validated at all.** An attempt
+  probed addresses until its budget ran out, and a node that accepts the connection
+  and then says nothing consumed the whole of it — so an attempt reached two
+  addresses, and the same two every time, the DNS order being stable. The node
+  holding the token was never reached, however often the client retried.
+
+  Each address now has its own budget, an attempt is capped in time and in number of
+  addresses, and what it has probed is remembered: the next attempt continues with
+  the addresses tried least. A name with 40 addresses is covered in two attempts.
+  See [How addresses are probed](../configuration/acme.md#how-addresses-are-probed).
+
+- **The probe timeouts you set could only be lowered, never raised.**
+  `http-requests-timeout` and `alpn-handshake-timeout` bounded the whole validation,
+  but each individual probe also
   carried fixed internal limits — five seconds to connect, five to wait for
   response headers. Against a loaded farm that needed longer, raising the
   configured value changed nothing and no message said why. The probes now have no
@@ -66,8 +106,9 @@ title: Changelog
   one the DNS server happened to list first — and gave up if the challenge was not
   there. On a farm the ACME client places its token on one node, so whether the
   certificate was issued depended on the order the DNS server returned, and that
-  order rotates. Every resolved address is now probed until one answers correctly,
-  two at a time.
+  order rotates. Every resolved address is now probed until one answers
+  correctly, several at a time, and an attempt that cannot reach them all records how
+  far it got so the next one continues from there.
 
 - **A DNS server reachable over only one address family stopped all validation.**
   When `dns-server` names a host rather than an address, and that host resolves to
