@@ -87,7 +87,7 @@ whatever the query type, so a conformant server saves one question per link.
 
 `dns-resolve-timeout` caps one resolution end to end — every question, every server of
 the zone, every CNAME link. It is the one value that bounds the product above, and it
-does **not** multiply: five declared servers share the 10s rather than each getting
+does **not** multiply: five declared servers share the 20s rather than each getting
 their own.
 
 It exists because that product grows quickly. Both address families five links deep
