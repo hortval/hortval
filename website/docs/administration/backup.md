@@ -136,6 +136,29 @@ There is no `restore` subcommand in v1: the procedure is a few file moves.
 9. `hortval audit verify` to confirm the audit log MAC chain
    end-to-end.
 
+### If the service will not start afterwards: check the file permissions
+
+The files you just put in place belong to **you**, not to the service account.
+On Windows the workdir normally grants full access to the local Administrators
+group and modify rights to the service account — a file copied in by an
+administrator keeps the rights it was copied with, and the service may no
+longer be able to write it.
+
+The symptom is a service that starts and stops immediately, or a startup that
+refuses on the database, the audit log or the workdir without naming a
+permission.
+
+`hortval install` is safe to run again, and this is what it is for: every step
+checks what is already in place, so repeating it puts the rights back without
+touching anything that is already correct.
+
+```powershell
+hortval install -f C:\hortval\config.yml
+```
+
+The same applies after changing the account the service runs under: the new
+account owns nothing yet, and the files still carry the old one's rights.
+
 ## 3-2-1-1 baseline
 
 A safe backup posture for a production Hortval:

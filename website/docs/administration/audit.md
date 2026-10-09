@@ -24,7 +24,8 @@ Omitting the `audit` block applies the defaults shown above.
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Set to `false` to disable the audit writer entirely. No file is created and `Audit()` calls are dropped silently. |
-| `path` | `""` | Base path for the audit log. Empty resolves to `<workdir>/audit.log`. With rotation enabled this is a **naming base**, not a file — see below. |
+| `dir` | `<configdir>/audit` | **Since 0.9.6.** Directory holding the audit log. The file inside is always `audit.log`, and rotated segments sit beside it — see below. |
+| `path` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
 | `rotate.max-size-mb` | `0` | When greater than zero, Hortval starts a new segment once the current one exceeds this size. `0` means a single segment that grows indefinitely. |
 
 :::danger Removed in v0.9.4 — `rotate.max-backups`
@@ -45,7 +46,7 @@ Earlier versions of this page recommended a `logrotate` snippet with
 
 A third party renaming or truncating the file breaks the HMAC chain, and
 Hortval cannot distinguish that from tampering. Remove any `logrotate` rule,
-Scheduled Task or backup job that rotates, truncates or moves `audit.path`.
+Scheduled Task or backup job that rotates, truncates or moves the audit log.
 Copying the closed segments elsewhere is fine — see below.
 :::
 
@@ -53,8 +54,11 @@ Hortval segments the file itself. Each segment is named after the instant it
 was opened and is **never renamed**:
 
 ```
-audit.path: C:\ProgramData\hortval\audit\audit.log
-  ->  C:\ProgramData\hortval\audit\audit.20260726T091702Z.ms123.log
+audit.dir: C:\ProgramData\hortval\audit
+
+C:\ProgramData\hortval\audit\
+    audit.log                              <- being written
+    audit.20260726T091702Z.ms123.log       <- closed
 ```
 
 Two consequences worth knowing:

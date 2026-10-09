@@ -18,8 +18,11 @@ workdir: 'C:\ProgramData\hortval'
 # Omit this section entirely to use SQLite with all defaults.
 database:
   driver: sqlite          # sqlite | postgres | sqlserver
-  path: ""                # SQLite only — defaults to %WORKDIR%/db.sqlite
-  dsn: ""                 # PostgreSQL and SQL Server connection string
+  dir: ""                 # SQLite only — the directory holding the database.
+                          # Defaults to %WORKDIR%/db.sqlite; the file inside is
+                          # always db.sqlite. Was `path` until 0.9.5.
+  dsn: ""                 # PostgreSQL and SQL Server only — not accepted for
+                          # SQLite
   ping-timeout-sec: 10
   max-idle-conn: 2        # Default: 2 (SQLite) | 5 (postgres/sqlserver)
   max-conn: 10
@@ -51,10 +54,11 @@ logs:
   level: info             # debug | info | warn | error
   format: json            # json | text
   output: file            # stderr | stdout | file
-  # With rotation enabled, `file` is a NAMING BASE, not a file: segments are
-  # written beside it as <name>.<UTC timestamp>.<discriminant>.log and are never
-  # renamed. Point log collectors at the directory glob, not at this path.
-  file: "C:\\ProgramData\\hortval\\hortval.log"
+  # The directory holding the log; the file inside is always hortval.log.
+  # Rotated segments are written beside it as
+  # hortval.<UTC timestamp>Z.<discriminant>.log and are never renamed, so point
+  # log collectors at the directory. Was `file` until 0.9.5.
+  dir: "C:\\ProgramData\\hortval\\logs"
   rotate:
     max-size-mb: 100
     max-backups: 10                    # closed segments kept; 0 = none, -1 = never delete
@@ -267,7 +271,10 @@ renewal-info:
 # Verify the chain with: hortval audit verify -f config.yml
 audit:
   enabled: true
-  path: ""                             # Empty → <workdir>/audit.log
+  dir: ""                              # The directory holding the audit log;
+                                       # the file inside is always audit.log.
+                                       # Empty → <configdir>/audit.
+                                       # Was `path` until 0.9.5.
   rotate:
     # 0 → a single segment that grows indefinitely. Above 0, Hortval starts a
     # new dated segment at that size. External rotation (logrotate, Scheduled

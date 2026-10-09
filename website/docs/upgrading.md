@@ -5,7 +5,7 @@ title: Upgrading
 
 # Upgrading from an earlier 0.9.x
 
-This page lists every configuration change between **v0.9.1** and **v0.9.5** that
+This page lists every configuration change between **v0.9.1** and **v0.9.6** that
 requires you to edit your `config.yml`, and the ones that change behaviour without
 saying so. Read it before replacing the binary.
 
@@ -187,8 +187,12 @@ larger population of requests, and a single 3-name certificate costs at least 18
 ### Log and audit files became naming bases
 
 With rotation enabled, `logs.file` and `audit.path` name a *series*, not a file.
-Segments are written beside them as `<name>.<UTC timestamp>.<discriminant>.<ext>`
+Segments are written beside them as `<name>.<UTC timestamp>Z.<discriminant>.<ext>`
 and are never renamed.
+
+Both keys were replaced in 0.9.6 by `logs.dir` and `audit.dir`, which name the
+containing directory — see [Moving to 0.9.6](#moving-to-096). The segment naming
+is unchanged.
 
 Two consequences:
 
@@ -359,6 +363,60 @@ The one break in 0.9.2 is `dns-validation-profiles[].zones[].protocol`: a value
 other than `udp`, `tcp` or empty was parsed and then ignored, and is now refused.
 Note also that `tcp` came to mean TCP with **no UDP fallback**, where before the
 setting did nothing at all.
+
+## Moving to 0.9.6
+
+Four changes to `config.yml`, and all four stop startup. `hortval validate`
+reports them together.
+
+### Three keys name a directory, not a file
+
+| Until 0.9.5 | From 0.9.6 | The file inside |
+|---|---|---|
+| `database.path` | `database.dir` | `db.sqlite` |
+| `audit.path` | `audit.dir` | `audit.log` |
+| `logs.file` | `logs.dir` | `hortval.log` |
+
+The name inside each directory is fixed, so the directory is what carries the
+permissions and every rotated segment inherits them. A configuration carrying one
+of the old keys does not load; the binary names the replacement.
+
+### Move the SQLite database into its new directory
+
+`database.dir` defaults to `%WORKDIR%/db.sqlite` — a *directory* with the name the
+file used to have. If you never set `database.path`, that name is already taken by
+the database, and startup stops with `db.sqlite exists and is not a directory`.
+
+That is deliberate: the alternative was a server creating an empty database at a
+new address and leaving your data beside it, unreferenced.
+
+**The file inside keeps its name, so nothing is renamed.** From the working
+directory:
+
+```powershell
+New-Item -ItemType Directory moved
+Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
+Rename-Item moved db.sqlite
+```
+
+Move **all three files**. `-wal` and `-shm` take their names from the database, and
+a database opened without its `-wal` has lost every transaction not yet
+checkpointed.
+
+### Move the audit log if you want its history
+
+Nothing is moved for you, and a chain left behind is never walked. To keep
+`hortval audit verify` seeing your history, move `audit.log` and its dated
+segments into `audit.dir`. The application log is the same gesture, without the
+chain.
+
+### `database.dsn` is not accepted for SQLite
+
+Use `database.dir`. PostgreSQL and SQL Server keep `dsn` unchanged.
+
+A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
+`busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1` and
+`10000`.
 
 ## After the upgrade
 

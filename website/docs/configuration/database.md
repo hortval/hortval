@@ -30,14 +30,26 @@ database:
 
 ### SQLite (default)
 
-If `database` is omitted entirely, Hortval uses SQLite at `%WORKDIR%/db.sqlite`.
+If `database` is omitted entirely, Hortval uses SQLite in the directory
+`%WORKDIR%/db.sqlite`, holding `db.sqlite`.
 
 ```yaml
 # Explicit SQLite config
 database:
   driver: sqlite
-  path: "C:\\ProgramData\\hortval\\db.sqlite"
+  # The directory; db.sqlite is created inside it.
+  dir: "C:\\ProgramData\\hortval\\db.sqlite"
 ```
+
+:::caution `path` became `dir` in 0.9.6
+`database.path` named the file. `database.dir` names the directory holding it,
+and the file inside keeps the name it had. A configuration carrying `path` will
+not load.
+
+Nothing is renamed: create the directory and move the three files into it —
+`db.sqlite`, `db.sqlite-wal` and `db.sqlite-shm`. Move all three, or the database
+reads as absent. See [Upgrading](../upgrading.md).
+:::
 
 ### PostgreSQL
 
@@ -151,8 +163,9 @@ Run the check from another host — which is also how Hortval will connect.
 | Field | Default | Description |
 |---|---|---|
 | `driver` | `sqlite` | Database driver: `sqlite`, `postgres`, `sqlserver` |
-| `dsn` | — | Connection string (PostgreSQL and SQL Server) |
-| `path` | `%WORKDIR%/db.sqlite` | File path (SQLite only) |
+| `dsn` | — | Connection string. **PostgreSQL and SQL Server only** — not accepted for SQLite, which uses `dir` |
+| `dir` | `%WORKDIR%/db.sqlite` | **Since 0.9.6.** Directory holding the database (SQLite only). The file inside is always `db.sqlite` |
+| `path` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
 | `noddl` | `false` | The application account holds no schema rights. Hortval never issues DDL: it checks the schema at startup, refuses to run if anything is missing, and `hortval migrate` writes the SQL for your DBA instead of applying it. See [Migrations](../administration/migrations.md). |
 | `ping-timeout-sec` | `10` | Timeout for the startup connectivity check |
 | `max-idle-conn` | `2` (SQLite), `5` (others) | Maximum idle connections |

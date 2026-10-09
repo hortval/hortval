@@ -131,7 +131,85 @@ title: Changelog
   name that simply does not exist is not a warning: it is reported on the
   challenge, where the client reads it.
 
+### Security
+
+- **Five dependencies updated, and each was reviewed before it was taken**:
+  `golang.org/x/net` v0.60.0, `golang.org/x/crypto` v0.57.0, `golang.org/x/sys`
+  v0.48.0, `golang.org/x/text` v0.42.0, `golang.org/x/sync` v0.23.0. The review
+  reads the code diff rather than the release notes, checks the repository each
+  version was published from, and verifies that no new supplier entered the
+  binary — it carries the same set of modules as before, with only those five
+  versions moved. The SBOM shipped beside each artefact states that set.
+
+  That analysis of the incoming changes — the diffs themselves, where each
+  version was published from, and the module set the binary ends up with — was
+  carried out with Claude Opus 5.
+
 ### Breaking changes
+
+- **Three path keys name a DIRECTORY now, and the old names are refused.**
+  `audit.path` becomes `audit.dir`, `logs.file` becomes `logs.dir`, and
+  `database.path` becomes `database.dir`. The file inside each one has a fixed
+  name — `audit.log`, `hortval.log`, `db.sqlite` — so the directory is what
+  carries the permissions, and every rotated segment inherits them.
+
+  The reason is not tidiness. Permissions live on a directory: on a file they have
+  to be placed one at a time, after the fact, on something that does not exist yet
+  when the installer runs. And the audit log and the application log default into
+  the working directory, which `hortval install` locks to the service account —
+  so the two files an operator needs in order to audit anything were the two
+  files an operator could not read. They are now their own zone, beside the
+  configuration rather than inside the working directory.
+
+  **A configuration carrying any of the three old keys will not load.** The binary
+  names the replacement and what to move. Nothing is moved for you: the audit log,
+  the application log and their dated segments stay where they are, and a chain
+  left behind is never walked — so move `audit.log` and its segments into
+  `audit.dir` if you want `hortval audit verify` to keep seeing your history. See
+  [Upgrading](../upgrading.md).
+
+- **An existing SQLite database stops the server until you move it.** The new
+  `database.dir` defaults to `<workdir>/db.sqlite` — a *directory* carrying the
+  name the file used to have. On an installation that never set `database.path`,
+  that name is already taken by the database file, so startup stops with
+  `db.sqlite exists and is not a directory`.
+
+  That collision is deliberate, and it is the whole point: the alternative was a
+  server that silently created an empty database at a new address, minted a fresh
+  installation identity, and left the real data beside it unreferenced.
+
+  **The file inside keeps its name**, so nothing is renamed — move the three
+  files, directory and all:
+
+  ```powershell
+  cd <workdir>
+  New-Item -ItemType Directory moved
+  Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
+  Rename-Item moved db.sqlite
+  ```
+
+  Move **all three**, or the database reads as absent.
+
+- **`database.dsn` is no longer accepted for SQLite.** Use `database.dir`, which
+  names the directory holding the database; the file inside is always
+  `db.sqlite`. PostgreSQL and SQL Server keep `dsn` unchanged.
+
+  A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
+  `busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1`
+  and `10000`. The key was never documented for SQLite; a configuration carrying
+  it is now refused by `hortval validate` and at startup.
+
+- **`hortval migrate` exits 4, not 1, when a migration stops partway.** Exit 1
+  now means the run was refused *before* anything was applied and the schema is
+  untouched; exit 4 means part of the batch is in place and re-running finishes
+  it, already-applied migrations being skipped by version.
+
+  The two used to share exit 1, so a deployment script could not tell "nothing
+  happened" from "the schema is half migrated" — opposite situations, opposite
+  next moves. **If a script treats any non-zero exit of `hortval migrate` as a
+  failure, it keeps working.** If it branches on exit 1 specifically, it now
+  misses the partial case. `hortval migrate -h` lists every code the verb
+  returns.
 
 - **`boot.log` is gone.** Hortval used to write a file of that name in the work
   directory for the messages produced before the configuration was read — on a

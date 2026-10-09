@@ -7,10 +7,10 @@ title: Logging
 
 Hortval uses structured logging with configurable level, format, output, and per-service overrides.
 
-:::caution Startup lines go to stderr, not to `logs.file`
+:::caution Startup lines go to stderr, not to the log file
 The configured destination is installed once the configuration has been read, so
 the lines emitted before that point are written to **stderr** and never appear in
-`logs.file`. When startup is *refused*, the log file is not created at all and
+the log file. When startup is *refused*, the log file is not created at all and
 everything — the JSON line and the human-readable message — goes to stderr.
 
 Keep stderr captured wherever Hortval runs. Under systemd it is routed to
@@ -27,7 +27,7 @@ logs:
   level: info
   format: json
   output: file
-  file: "C:\\ProgramData\\hortval\\logs\\hortval.log"
+  dir: "C:\\ProgramData\\hortval\\logs"
   rotate:
     max-size-mb: 100
     max-backups: 10
@@ -46,7 +46,8 @@ logs:
 | `level` | `info` | Global log level: `debug`, `info`, `warn`, `error`, `off`. `off` (alias `none`) fully suppresses logs and is most useful as a per-service override. |
 | `format` | *(empty)* | `json`, `text`, or left empty to let the destination decide — see [Where logs go](#where-logs-go). Anything else is refused at startup. |
 | `output` | `stderr` | `stderr`, `stdout`, `file`, or `eventlog` (Windows). See [Where logs go](#where-logs-go). |
-| `file` | — | Log file path. Required if `output: file`. With rotation enabled it is a **naming base**, not a file — see [Rotation](#rotation). |
+| `dir` | `<configdir>/logs` | **Since 0.9.6.** Directory holding the log. The file inside is always `hortval.log`, and rotated segments sit beside it — see [Rotation](#rotation). |
+| `file` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
 | `rotate.max-size-mb` | `0` | Size at which a new segment is started. `0` disables rotation: a single file grows indefinitely. |
 | `rotate.max-backups` | `5` | Number of **closed** segments kept. `0` keeps only the one being written; `-1` never deletes. |
 | `services` | empty | Per-service log level overrides |
@@ -139,28 +140,27 @@ entry, frame included.
 
 ## Rotation
 
-When `output: file` and `rotate.max-size-mb` is greater than zero, `file` is a
-**naming base**, not a file. Hortval writes dated segments beside it and never
-renames them:
+When `output: file` and `rotate.max-size-mb` is greater than zero, Hortval writes
+dated segments in `dir` and never renames them:
 
 ```
-file: C:\ProgramData\hortval\logs\hortval.log
+logs.dir: C:\ProgramData\hortval\logs
 
 C:\ProgramData\hortval\logs\
+    hortval.log                            <- being written
     hortval.20260726T091702Z.ms123.log     <- closed
-    hortval.20260726T104417Z.ms008.log     <- being written
+    hortval.20260726T104417Z.ms008.log     <- closed
 ```
 
 The suffix is a UTC timestamp, so the alphabetical order of the file names is
 their chronological order. A closed segment is never reopened, which is what
 makes it safe to copy or archive.
 
-**Configure your log collector with the folder and a `*.log` pattern**, not with
-the path in `file`. To follow the live file interactively:
+**Configure your log collector with `dir` and a `*.log` pattern.** To follow the
+live file interactively:
 
 ```powershell
-Get-Content -Wait (Get-ChildItem C:\ProgramData\hortval\logs\hortval.*.log |
-    Sort-Object Name | Select-Object -Last 1)
+Get-Content -Wait C:\ProgramData\hortval\logs\hortval.log
 ```
 
 If a rotation cannot complete — an antivirus holding the file, a full disk, a
@@ -261,7 +261,7 @@ Log rotation is supported when `output: file`. Configure `rotate` to limit disk 
 ```yaml
 logs:
   output: file
-  file: "C:\\ProgramData\\hortval\\hortval.log"
+  dir: "C:\\ProgramData\\hortval\\logs"
   rotate:
     max-size-mb: 100
     max-backups: 5

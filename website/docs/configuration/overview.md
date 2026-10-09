@@ -54,7 +54,8 @@ At runtime:
 
 Hortval avoids requiring explicit configuration for common cases:
 
-- If `database` is omitted → SQLite at `%WORKDIR%/db.sqlite`
+- If `database` is omitted → SQLite in the directory `%WORKDIR%/db.sqlite`,
+  holding `db.sqlite`
 - If `license` is omitted → online license mode with defaults (`api.hortval.com`, `30s`)
 - If `license.offline: true` → offline license mode
 - If `workers` is omitted → 16 workers with sensible backoff settings
@@ -130,15 +131,15 @@ anchor token:
 
 | Token | Expands to | Valid in |
 |---|---|---|
-| `%WORKDIR%` | the resolved `workdir` | `database.path`, `audit.path`, `logs.file`, `local-pki-cache-dir`, `letsencrypt.cache-dir`, `local-cert-file`, `local-key-file` |
+| `%WORKDIR%` | the resolved `workdir` | `database.dir`, `audit.dir`, `logs.dir`, `local-pki-cache-dir`, `letsencrypt.cache-dir`, `local-cert-file`, `local-key-file` |
 | `%CONFIGDIR%` | the directory holding the configuration file | `workdir` only |
 
 ```yaml
 workdir: "%CONFIGDIR%/workdir"      # beside the config file — what `hortval init` writes
 database:
-  path: "%WORKDIR%/db.sqlite"
+  dir: "%WORKDIR%/db.sqlite"        # holds db.sqlite
 audit:
-  path: "%WORKDIR%/audit.log"
+  dir: "%CONFIGDIR%/audit"          # holds audit.log
 ```
 
 `%CONFIGDIR%` exists for `workdir` alone: it is the one path that could not use
