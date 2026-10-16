@@ -366,8 +366,20 @@ setting did nothing at all.
 
 ## Moving to 0.9.6
 
-Four changes to `config.yml`, and all four stop startup. `hortval validate`
+Five changes to `config.yml`, and all five stop startup. `hortval validate`
 reports them together.
+
+### `workdir` may not be the directory holding the configuration
+
+The service must be able to write its working directory and must not be able to
+write the configuration it runs under, so one directory cannot be both. If your
+`workdir` points at the directory your `config.yml` sits in, move it below:
+
+```yaml
+workdir: "%CONFIGDIR%/workdir"
+```
+
+That is what `hortval init` writes, and what the default has always been.
 
 ### Three keys name a directory, not a file
 

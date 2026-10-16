@@ -30,7 +30,7 @@ server:
 | Field | Default | Required | Description |
 |---|---|---|---|
 | `url` | — | Yes | Public URL(s) ACME clients use to reach Hortval. Used to build all ACME directory links. |
-| `listen` | `0.0.0.0:8443` | Recommended | Address and port to listen on. |
+| `listen` | `0.0.0.0:8443` | Recommended | Address and port to listen on. Always `host:port` — `:8443` for every interface, `10.0.0.5:8443` for one. The port must be a number, and an IPv6 address is bracketed (`[::1]:8443`). A value of another shape is refused at startup and by `hortval validate`. |
 | `read-header-timeout` | `5s` | No | Timeout for reading request headers. |
 | `read-timeout` | `10s` | No | Timeout for reading the full request body. |
 | `write-timeout` | `30s` | No | Timeout for writing the response. |

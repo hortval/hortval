@@ -21,6 +21,9 @@ title: Changelog
   `WIN32_EXIT_CODE 1066` with a service-specific code, where a normal stop shows
   `0`. Code `4` means the service was stopped before it ever served.
 
+  The `service:` section, the account it runs as and the group you can allow to
+  start it: [Windows Services](../configuration/service.md).
+
 - **Under the service manager, messages go to the Windows event log.** `stderr`
   and `stdout` resolve there — the SCM attaches no console, so a write to stderr
   fails without anyone seeing it. This includes the framed refusal banners, which
@@ -66,6 +69,13 @@ title: Changelog
   service at machine shutdown. The default for a service nobody configured is ten
   seconds — shorter than the drain most installations want, and nothing reports
   the truncation. Set it at install time.
+
+- **Hortval serves ECDSA and RSA clients from one issuance policy.** An authority
+  can now declare the key its own template signs, so two pinned templates no
+  longer need a policy each with the DNS scope copied into both:
+  [Serving both EC and RSA clients](../configuration/adcs.md#serving-both-ec-and-rsa-clients).
+
+  Existing configurations keep working unchanged.
 
 ### Fixes
 
@@ -146,6 +156,35 @@ title: Changelog
   carried out with Claude Opus 5.
 
 ### Breaking changes
+
+- **`hortval adcs check` returns different exit codes.** Three changes, and
+  `hortval adcs check -h` now lists every code this command returns:
+
+  | situation | was | now |
+  |---|---|---|
+  | a key your configuration offers is one the template refuses | `0` | `1` |
+  | the configuration cannot be found or read | `2` | `1` |
+  | `hortval adcs check -h` | `2` | `0` |
+
+  The first is the one that matters: the command printed the finding and exited
+  `0`, so a script preflighting an installation reported a pass on a setup whose
+  very first certificate request would be denied by the CA. A pipeline gating on
+  this command may start failing where it passed before — and when it does, it is
+  reporting something that was already true.
+
+  The second separates "fix your configuration" from "fix your command line":
+  `2` now means only a malformed command, as it does for an unknown subcommand.
+
+  A requirement the command could not read is still `0`: it reports `[??]` and
+  claims nothing, so a host without `certutil` is unaffected. The marks and what
+  each one costs:
+  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
+
+- **`workdir` may no longer be the directory holding the configuration.** The
+  service must be able to write its working directory and must not be able to
+  write the configuration it runs under, so one directory cannot be both. Put it
+  below instead — `workdir: "%CONFIGDIR%/workdir"`, which is what `hortval init`
+  writes.
 
 - **Three path keys name a DIRECTORY now, and the old names are refused.**
   `audit.path` becomes `audit.dir`, `logs.file` becomes `logs.dir`, and

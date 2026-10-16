@@ -12,7 +12,13 @@ Comments indicate which fields are required, optional, or mode-specific.
 ```yaml
 # Base directory for runtime files (SQLite, TLS cache, logs).
 # Default: %ProgramData%\hortval (Windows) | /var/lib/hortval (Linux)
-workdir: 'C:\ProgramData\hortval'
+#
+# An absolute path of your platform works too. The %CONFIGDIR% form is used here
+# because it reads the same on both, and because a Windows path WITHOUT a drive
+# letter is relative: a service created with sc.exe would resolve it against
+# C:\Windows\System32. Every other path key below anchors on %WORKDIR% the same
+# way, and Hortval refuses a relative one rather than guessing.
+workdir: "%CONFIGDIR%/hortval"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 # Omit this section entirely to use SQLite with all defaults.
@@ -58,13 +64,13 @@ logs:
   # Rotated segments are written beside it as
   # hortval.<UTC timestamp>Z.<discriminant>.log and are never renamed, so point
   # log collectors at the directory. Was `file` until 0.9.5.
-  dir: "C:\\ProgramData\\hortval\\logs"
+  dir: "%WORKDIR%/logs"
   rotate:
     max-size-mb: 100
     max-backups: 10                    # closed segments kept; 0 = none, -1 = never delete
   services:               # Per-service log level overrides
     DB-Driver: warn
-    adcs: info
+    adcs-native: info
     acme-server: info
     Async-Acme-Pki-Handler: info
     Async-Acme-Challenges: info
@@ -102,12 +108,12 @@ tls-certificate-manager:
 dns-validation-profiles:
   - name: internal-default
     mode: local                        # local only (remote: not yet implemented)
-    timeout: ""                        # overall validation timeout
     zones:
       - suffixes:
           - "corp.internal"
-        system: true                   # use system DNS resolver
-        dns-server: ""                 # explicit resolver (overrides system)
+        system: true                   # use the system DNS resolver
+        # dns-server:                  # explicit resolvers, instead of system:
+        #   - "10.0.0.53:53"           # each is tried in turn
         authoritative: false
         dnssec: false
         protocol: udp                  # udp | tcp
@@ -119,6 +125,27 @@ dns-validation-profiles:
         - "169.254.0.0/16"
         - "::1/128"
         - "fe80::/10"
+
+# ── ACME timeouts and limits ──────────────────────────────────────────────────
+# Every value below is a default; omit the section to take all of them. Each one
+# is a UNIT, never a share of a larger budget: declaring a fourth DNS server or a
+# fourth address must not shorten the first three.
+# Full discussion: configuration/acme.md
+acme:
+  dns-query-timeout: 2s         # ONE query to ONE server
+  dns-resolve-timeout: 20s      # ONE whole resolution — every server, every CNAME link
+  http-requests-timeout: 6s     # every http-01 request to ONE address, redirects included
+  alpn-handshake-timeout: 6s    # ONE tls-alpn-01 handshake
+  probe-timeout: 12s            # the whole probe phase of ONE attempt
+  probe-max-addresses: 32       # how many addresses ONE attempt probes; the next resumes
+  cname-max-hops: 5             # CNAME links followed when resolving a challenge name
+  http-redirect-max-hops: 5     # redirects an http-01 probe follows
+  http-redirect-ports:          # ports a redirect may point at. 80 is always allowed.
+    - 443                       # a port, a range (8000-9000), or the names http / https
+  # Lets a redirect to ANOTHER host be validated on that host's own addresses.
+  # Off by default, and off is the safer posture: with it off, the only address
+  # ever contacted is the one being validated.
+  http-redirect-allow-other-address: false
 
 # ── Authorities ───────────────────────────────────────────────────────────────
 authorities:
@@ -134,6 +161,22 @@ authorities:
       # of an EDR policy. adcs-cli connector only.
       # certreq-path: "C:\\Tools\\certreq.exe"
       # certutil-path: "C:\\Tools\\certutil.exe"   # used for revocation
+    # The key THIS template signs. Declare it when the template pins an
+    # algorithm or a curve: one issuance policy can then serve several
+    # templates, each authority taking the requests its own template can sign.
+    # Hortval states what each authority accepts at startup.
+    #
+    # EXCLUSIVE with the `signature:` block under issuance-policies below —
+    # declaring both is refused. And if one authority of a policy declares it,
+    # every authority of that policy must.
+    #
+    # Commented out here because `corp-server` below already constrains the key.
+    # See configuration/adcs.md for the two-template setup.
+    # signature:
+    #   allowed-algorithms:
+    #     - "ECDSA-SHA256"
+    #   allowed-ec-curves:
+    #     - "P-256"
 
   # Fake PKI for local testing — do not use in production
   # - name: test-ca
@@ -159,6 +202,10 @@ issuance-policies:
     # every value you want. Each EC curve is pinned to one algorithm, so a
     # curve without its algorithm (or the reverse) is unusable — Hortval says
     # so at startup and in `hortval validate`.
+    #
+    # Declared HERE when the authorities of this policy are interchangeable.
+    # When they are not — one pinned template each — declare it on the
+    # authorities instead, and remove this block: the two are exclusive.
     signature:
       allowed-algorithms:
         - "RSA-SHA256"

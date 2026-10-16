@@ -14,7 +14,7 @@ service:
   account: 'LAB\gmsa-hortval$'
   name: hortval
   ctrl-name: hortval-ctrl
-  operators: 'LAB\Hortval-Operators'
+  operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
 ```
 
 | Key | Default | What it is |
@@ -22,7 +22,7 @@ service:
 | `account` | none | the account both services run under — the **name** only |
 | `name` | `hortval` | the resident service |
 | `ctrl-name` | `hortval-ctrl` | the control service, one registration for every command |
-| `operators` | none | the group allowed to **start** the services |
+| `operators` | none | the **SID** of the group allowed to **start** the services. Since 0.9.6; put the group's name in the comment beside it |
 
 ## The password is never stored here
 
@@ -41,6 +41,41 @@ The two names must differ. Hortval refuses a configuration where they collide �
 Leave it out and the service manager's own default applies: **administrators only**. That default grants the right to start a service to no broad principal at all, so without this key an operator must be a machine administrator.
 
 Naming a group is what makes the non-administrator model work. The installer then grants that group the right to start, query and — on the resident service — stop the two services.
+
+### The value is a SID, and the name goes in the comment
+
+```yaml
+service:
+  operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
+```
+
+The server never asks the directory at startup, so it stores the group's
+identity rather than its label. A SID is also stable: a group renamed in the
+directory keeps it.
+
+The comment is not decoration — Hortval reads it and prints it, so the group
+appears in reports and refusals by the name you gave it. Keep the two together on
+one line.
+
+`hortval init` resolves the group and writes the whole line. To get a SID
+yourself:
+
+```powershell
+powershell -NoProfile -Command "(New-Object System.Security.Principal.NTAccount('LAB\Hortval-Operators')).Translate([System.Security.Principal.SecurityIdentifier]).Value"
+```
+
+`hortval install` refuses a name and hands back the finished line to paste.
+
+:::info The SID and the comment are checked against each other
+`hortval validate` resolves the SID and warns when the directory gives it a
+different name than the comment says. The running server does the same, in the
+background, so it never delays a start and says nothing when the directory
+cannot be reached.
+
+A renamed group is the harmless case — update the comment. The case worth the
+warning is a SID changed while the comment still names the legitimate group,
+which would hand the installation to another group with nothing to show it.
+:::
 
 :::warning Members of this group are administrators of the installation
 Starting the control service runs **any Hortval subcommand** under the service account: reading and writing its database, its audit log and its working directory.
