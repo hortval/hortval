@@ -140,7 +140,7 @@ That is the case where verifying matters *most*, not least. An internal channel
 is precisely where a substituted binary travels without ever meeting a warning,
 and the silence reads exactly like an approval.
 
-Hortval runs on a host that enrols certificates against your CA. Treat its
+Hortval runs on a host that enrolls certificates against your CA. Treat its
 binary the way you treat anything else you put on a Tier-0 machine: check the
 signature every time, whatever it arrived through.
 :::

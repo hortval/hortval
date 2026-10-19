@@ -179,6 +179,7 @@ authority:
 - whether the CA is reachable,
 - whether the certificate template is **published**,
 - the template's **key requirement**,
+- whether the answering account may **enroll** on that template,
 - and whether the keys your configuration offers are keys that template accepts
   — the server certificate's own key, and every key the issuance policies allow
   an ACME client to ask for.
@@ -186,14 +187,35 @@ authority:
 Run it on the Hortval host (it uses `certutil`, so it is Windows-only; on other
 platforms it reports "skipped").
 
+### It asks the service account, not you
+
+When your configuration declares a service account, the probe is run **by that
+account**, through the control service. The report names the identity it answered
+as, on its second line.
+
+That is not a convenience — it is the only answer worth having. A certificate
+template grants **Enroll** to the identity the server runs as, which is not the
+account you are typing from. A probe run as yourself can report a clean setup
+that the service will be denied, or a broken one the service would have been
+fine with.
+
+```bash
+hortval adcs check -f config.yml            # the service account answers
+hortval adcs check -f config.yml --local    # you answer
+```
+
+Use `--local` when you want to see what *you* can reach — comparing the two is
+often what identifies a missing right. With no service account declared there is
+no other identity to ask, and the command answers as you without being told to.
+
 Each line is marked, and the marks are what the exit code is built from:
 
 | mark | meaning | exit code |
 |---|---|---|
 | `[OK]` | checked, and as configured | `0` |
-| `[??]` | the template's requirement could not be established, so nothing is claimed either way | `0` |
+| `[??]` | the template's requirement, or its permissions, could not be established — so nothing is claimed either way | `0` |
 | `[!!]` | a key your configuration offers is one this template refuses | `1` |
-| `[FAIL]` | the CA is unreachable, the template is not published, or it can issue nothing at all | `1` |
+| `[FAIL]` | the CA is unreachable, the template is not published, it can issue nothing at all, or it does not let this account enroll | `1` |
 
 `[??]` deliberately does not fail: on a host that cannot read the template there
 is nothing to conclude, and a check that failed there would fail on every
@@ -203,6 +225,68 @@ certificate is requested, so there is nothing to wait for.
 The interactive [`hortval init`](../getting-started/wizard.md) wizard runs the
 same checks: it lists the CA's published templates so you pick the exact one, and
 reads the template's key requirement to set the server certificate key for you.
+
+### Enrollment rights
+
+A template grants **Enroll** through an entry in its own permissions, and
+`hortval adcs check` reads them — then judges them against the access token of
+the account that answered. That token carries the account's groups **expanded**,
+so a grant made to a group, or to a group containing that group, counts exactly
+as the CA counts it.
+
+A **Deny** entry beats every grant, at any depth. A template that denies Enroll
+to a group your service account belongs to will refuse it, even when another
+entry grants it:
+
+```
+[FAIL] this account is DENIED enrollment on template "web-ec256": the template
+       DENIES Enroll to S-1-5-21-…-1114, which this account holds — and a deny
+       takes precedence over any grant
+         On the CA, remove that Deny entry (certtmpl.msc → the template →
+         Security). A deny beats every grant, so adding one elsewhere changes
+         nothing.
+```
+
+And when no entry covers the account at all — the common case being Enroll
+granted to the administrator who created the template, rather than to the
+identity the server runs as:
+
+```
+[FAIL] this account may NOT enroll on template "web-ec256": no entry on this
+       template grants Enroll to this account or any of its groups
+         On the CA, grant Enroll to the identity the service runs as
+         (certtmpl.msc → the template → Security → Add → Allow Enroll) — not to
+         the account that typed this.
+```
+
+:::note What a pass does and does not promise
+`[OK]` here means the **template permits** enrollment. It is one gate of
+several: the CA's policy module, a required enrollment agent, or a template
+demanding signatures on the request can each still refuse. Nor is it a promise
+about `--local`: that answers for *you*, and the template's permissions are
+about the service account.
+:::
+
+If the permissions could not be read — an entry naming a trustee this version
+cannot resolve, or a host with no access token to compare against — the check
+reports `[??]` and the exit code is unaffected. A right that was not read
+supports no conclusion in either direction.
+
+:::tip You changed the permissions and the check still refuses
+Grant *Enroll*, re-run the check, and you may still get the same refusal: the CA
+can go on answering on the template's previous permissions. Un-publishing and
+re-publishing the template makes it pick up the change:
+
+```powershell
+certutil -config "CA-HOST\CA-NAME" -SetCATemplates "-TemplateName"
+certutil -config "CA-HOST\CA-NAME" -SetCATemplates "+TemplateName"
+```
+
+This is read-only for your certificates — it changes which templates the CA
+offers, not the template itself, and only for the moment between the two
+commands. Allow for Active Directory replication as well if your CA and your
+domain controller are not the same machine.
+:::
 
 ### A template that cannot issue
 

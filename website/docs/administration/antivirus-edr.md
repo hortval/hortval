@@ -41,8 +41,45 @@ product, and your security team owns the final policy.
 | Writes to the SQLite database file in `<workdir>` | Continuous | both | Large write rate to an opaque file format |
 | Appends to `<workdir>/audit.log` | Every protocol event | both | Log file growth is usually benign |
 | Enrolls in-process via the Windows certificate API | Every order finalize / status poll | native (default) | No child process; indistinguishable from a normal enrollment client |
-| Spawns `certreq.exe -submit`, `-retrieve`, `-config` | Every order finalize, every status poll | `adcs-cli` only | New parent → `certreq.exe` chains are uncommon outside auto-enrolment, EDRs often score them |
+| **Spawns `certutil.exe`** — see below | `hortval adcs check`, `hortval init`, and `hortval install` | **both** | New parent → `certutil.exe` chains. `certutil` is one of the most-watched Windows binaries |
+| Spawns `certreq.exe -submit`, `-retrieve`, `-config` | Every order finalize, every status poll | `adcs-cli` only | New parent → `certreq.exe` chains are uncommon outside auto-enrollment, EDRs often score them |
 | Writes `*.csr`, `*.cer`, `*.req` to `<workdir>/adcs/` | Transient, deleted within seconds of each issuance | `adcs-cli` only | File-creation+deletion bursts of certificate-looking content |
+
+### The `certutil.exe` row deserves its own paragraph
+
+The ADCS preflight — what `hortval adcs check` reports, and what `hortval init`
+reads to propose a key — asks the CA and Active Directory three questions, and it
+asks them through `certutil.exe`. **On both connectors**, including the native
+one: the preflight does not depend on which driver issues certificates.
+
+These are the three invocations, and there are no others:
+
+```
+certutil.exe -ping -config "<CA>"            is the CA answering
+certutil.exe -CATemplates -config "<CA>"     which templates does it publish
+certutil.exe -v -template "<name>"           what does that template require
+```
+
+All three are **read-only**. Nothing is submitted, so the CA's request log is not
+touched.
+
+:::note Why your EDR may care, and how to scope the exclusion precisely
+`certutil.exe` is watched because of a handful of its arguments:
+`-urlcache -split -f <url>` downloads a file, `-encode` / `-decode` perform
+base64, `-decodehex` performs hex. Those are the ones that appear in offensive
+playbooks.
+
+**None of the three invocations above uses any of them** — no outbound request to
+a URL, no encoding, no file written. So if you need an exclusion, scope it on the
+arguments rather than on `certutil.exe` as a whole: excluding the binary outright
+would also cover the uses your EDR is watching for, which is a real gap in your
+own defence.
+:::
+
+One shape is worth calling out, because it is the one an EDR scores hardest:
+during `hortval install`, the **control service** runs the post-install checks
+under the service account, so the parent of `certutil.exe` is a Windows service
+rather than an interactive console.
 
 ## Recommended exclusions
 
@@ -54,10 +91,14 @@ with your actual install path.
 
 - `C:\Program Files\Hortval\hortval.exe` — the Hortval binary itself.
 - `C:\Windows\System32\certreq.exe` — **`adcs-cli` connector only.** Invoked by
-  Hortval in that mode. Usually already trusted by Defender, but third-party
-  EDRs may not whitelist it by default in non-standard parent-child
-  relationships. The default native connector launches no child process, so this
-  exclusion is unnecessary there.
+  Hortval in that mode, on every issuance. Usually already trusted by Defender,
+  but third-party EDRs may not whitelist it by default in non-standard
+  parent-child relationships. The default native connector issues in-process and
+  never invokes it.
+- `C:\Windows\System32\certutil.exe` — **both connectors**, and only for the
+  three read-only preflight invocations listed above. Prefer scoping this on the
+  arguments rather than excluding the binary: `certutil.exe` has uses your EDR is
+  right to watch, and none of them is one of ours.
 
 ### Path exclusions
 
@@ -111,7 +152,7 @@ meet SmartScreen at all.
 
 **Which is a reason to verify the signature, not a reason to skip it.** Those
 are the paths on which nothing is checked and nothing is displayed, and this
-binary ends up on a host that enrols certificates against your CA. See
+binary ends up on a host that enrolls certificates against your CA. See
 [Verifying release binaries](../security/verifying-binaries.md).
 
 An administrator can also clear the mark deliberately: *Properties → Unblock*

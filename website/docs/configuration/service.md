@@ -23,6 +23,61 @@ service:
 | `name` | `hortval` | the resident service |
 | `ctrl-name` | `hortval-ctrl` | the control service, one registration for every command |
 | `operators` | none | the **SID** of the group allowed to **start** the services. Since 0.9.6; put the group's name in the comment beside it |
+| `adcs-preflight` | `boot` | when Hortval may run `certutil.exe` to read your CA and your certificate template. Since 0.9.6 — see below |
+
+## adcs-preflight: when certutil may run
+
+Hortval reads your CA and your certificate template through `certutil.exe`, and
+it does so on both ADCS connectors — the default in-process one included. Three
+read-only invocations, listed in full on the
+[Antivirus & EDR](../administration/antivirus-edr.md#what-hortval-does-on-the-host)
+page.
+
+```yaml
+service:
+  adcs-preflight: boot        # the default
+```
+
+| Value | `hortval diag`, and every start | `hortval adcs check`, `hortval init` |
+|---|---|---|
+| `boot` *(default)* | asks | asks |
+| `on-demand` | does not ask, and says so | asks |
+| `never` | does not ask, and says so | **refuses, with exit code 3** |
+
+With `boot`, every start of the service reports whether that account can enroll
+on that template — **before** the server tries to obtain its own certificate and
+dies on `CERTSRV_E_TEMPLATE_DENIED`, a symptom that reads like a product defect.
+The check never refuses a start: an unreachable CA is a transient fault, and
+Hortval has no way to tell it from a real one, so it reports and carries on.
+
+:::tip Why you might set `never`
+`certutil.exe` is one of the most-watched binaries on Windows — it is a
+dual-use tool, and some endpoint-protection products terminate it or the process
+that spawned it. If that is your situation, `never` stops Hortval from spawning
+it anywhere, including in `hortval adcs check`, whose whole purpose it is. A
+switch that left one command out would be one you could not rely on. It exits
+**3** there — refused, and a flag overrides it — so a script can tell that
+apart from a clean run. `hortval adcs check --force` probes this once anyway,
+without you editing the installed configuration of a running machine.
+
+Before you reach for it, read
+[how to scope an exclusion precisely](../administration/antivirus-edr.md#the-certutilexe-row-deserves-its-own-paragraph):
+your EDR is watching `-urlcache`, `-encode` and `-decode`, and Hortval uses none
+of them. Excluding those arguments rather than the binary keeps the protection
+you actually want.
+:::
+
+`hortval install` does not stop for it either: with `never`, the post-install
+check is skipped and reported, so the boot is still armed. An operator who asks
+for "no certutil" does not get an installation that refuses to start.
+
+**What `never` costs, and it is stated in the output rather than implied:**
+nothing is then known about your CA or your template — not whether the CA
+answers, not what key the template requires, not whether the service account may
+enroll. Every report says that instead of passing in silence.
+
+An unrecognised value is **refused** at load, naming the three it accepts.
+`hortval validate` refuses it exactly as `serve` does.
 
 ## The password is never stored here
 

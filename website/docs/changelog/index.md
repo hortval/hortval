@@ -157,6 +157,58 @@ title: Changelog
 
 ### Breaking changes
 
+- **`hortval adcs check` asks the service account.** When the configuration
+  declares one, the probe runs under that account through the control service,
+  and the report names the identity it answered as. `--local` probes as you
+  instead.
+
+  A certificate template grants Enroll to the identity the server runs as, not
+  to the account you type from — so a probe run as yourself could report a clean
+  setup the service will be denied:
+  [It asks the service account, not you](../configuration/adcs.md#it-asks-the-service-account-not-you).
+
+- **And it now checks that the account may actually enroll.** `hortval adcs
+  check` reads the certificate template's permissions and compares them with the
+  answering account's groups, expanded the way the CA expands them — so a grant
+  made to a group containing your service account's group counts. A **Deny**
+  entry refuses at any depth, whatever else grants it.
+
+  A template that does not let that account enroll is a `[FAIL]`, and the
+  command exits `1`: the server would ask for its certificate at boot and be
+  refused. Permissions that could not be read are `[??]` and change no exit
+  code. `hortval install` runs the same check before it arms the boot, so an
+  installation that cannot enroll does not come back as a broken service on
+  every restart.
+
+  What a pass does and does not promise:
+  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
+
+- **`hortval diag` is now the command to run**, because it is the one that checks
+  everything: the directories, the identity, the database, your configuration's
+  **rules** — not just that the file is readable — and your CA and certificate
+  template. It reports both halves, what you can do and what the service account
+  can, and comparing them is what identifies a missing right. It opens neither
+  the working directory nor the database, so it answers on a machine where
+  `serve` refuses to start.
+
+  The same checks run at **every start of the service**, under the account the
+  manager chose, before the server reaches your CA — so a cause is named rather
+  than a symptom. None of them refuses a start except a drift, which means "this
+  installation is not the one it claims to be".
+
+- **`service.adcs-preflight` says when `certutil.exe` may run.** Hortval reads
+  your CA and your template through it, on both ADCS connectors. `boot` is the
+  default and asks at every start; `on-demand` keeps it out of the diagnostic;
+  `never` stops it everywhere, including in `hortval adcs check`, which then
+  refuses with exit code **3** rather than reporting a pass nothing earned —
+  and `--force` probes once anyway, without editing the installed file.
+
+  `certutil.exe` is a watched binary on Windows and some endpoint-protection
+  products terminate it. If that is your situation, read
+  [when certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run)
+  — and the note there on scoping an exclusion by argument rather than by
+  binary, which keeps the protection you want.
+
 - **`hortval adcs check` returns different exit codes.** Three changes, and
   `hortval adcs check -h` now lists every code this command returns:
 

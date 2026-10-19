@@ -45,17 +45,28 @@ The flow is roughly:
 :::caution The `${...}` password placeholder is not expanded
 Leaving the password blank writes `${POSTGRES_PASSWORD}` or
 `${SQLSERVER_PASSWORD}` into the DSN. **Hortval does not read environment
-variables**: the placeholder is a marker for you, or for a tool like `envsubst`.
+variables** — the placeholder is a marker for whoever finishes the file. Open
+the configuration and replace it with the password before starting.
 
-Replace it with the value, or expand the file before starting:
+`hortval validate` refuses a configuration whose DSN still carries one, and
+`hortval init` says so as soon as it has written the file. Without that, the
+driver sends the placeholder itself as the password and the failure comes back
+as an authentication error about a file that was simply never completed.
 
-```bash
-envsubst < config.yml > config.final.yml
-```
+If your deployment substitutes values into configuration files, do it before
+the service starts: Hortval reads the file as it finds it.
+:::
 
-`hortval validate` refuses a configuration whose DSN still carries one, so an
-unfinished file fails with a message that says so — rather than reaching the
-database and coming back as an authentication error.
+:::tip On Windows, consider having no password at all
+With SQL Server, answer **Windows service account (integrated)** when the wizard
+asks how Hortval authenticates. The service then authenticates as its own
+account — there is no secret in the file, and nothing to substitute. A
+[group managed service account](../configuration/service.md) has no password
+anywhere, including in the directory's hands rather than yours.
+
+A Windows service does not inherit the environment of the console that installed
+it, so an environment variable is not a way to pass it a secret: whatever the
+service needs has to be in the file, in the directory, or in the account itself.
 :::
 
 ## What it generates
