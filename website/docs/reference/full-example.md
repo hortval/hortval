@@ -192,6 +192,7 @@ authorities:
 issuance-policies:
   - name: corp-server
     dns-validation-profile: internal-default  # required if multiple profiles exist
+    max-san: 50                    # max DNS SANs in one order. Default: 100
     dns:
       allow:
         - ".corp.internal/3"           # non-wildcard names, max 3 labels

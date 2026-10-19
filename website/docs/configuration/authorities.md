@@ -26,6 +26,7 @@ authorities:
 | `name` | Yes | Unique authority name. Referenced in policy bindings. |
 | `type` | Yes | Authority type: `adcs` / `adcs-native` (native connector, default) · `adcs-cli` (certreq.exe connector) · `fake` (testing) |
 | `policies` | No | Remote authority policy constraints (advanced). If omitted, all local policies are candidates. |
+| `signature` | No | Key constraint this authority imposes, same fields as [`issuance-policies[].signature`](./issuance-policies.md). Use it when one policy serves several templates — see [Serving both EC and RSA clients](./adcs.md#serving-both-ec-and-rsa-clients). Cannot be combined with a `signature` on the bound policy. |
 | `disable-ca-revocation` | No (default `false`) | When `true`, keep ACME revocations local to Hortval instead of propagating them to the backing CA (CRL/OCSP). Leave unset (or `false`) to propagate. See [Revocation](#revocation). |
 | `configuration` | Yes | Type-specific configuration block (see below) |
 

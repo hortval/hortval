@@ -201,10 +201,10 @@ fine with.
 
 ```bash
 hortval adcs check -f config.yml            # the service account answers
-hortval adcs check -f config.yml --local    # you answer
+hortval adcs check -f config.yml --operator  # you answer
 ```
 
-Use `--local` when you want to see what *you* can reach — comparing the two is
+Use `--operator` when you want to see what *you* can reach — comparing the two is
 often what identifies a missing right. With no service account declared there is
 no other identity to ask, and the command answers as you without being told to.
 
@@ -263,7 +263,7 @@ identity the server runs as:
 `[OK]` here means the **template permits** enrollment. It is one gate of
 several: the CA's policy module, a required enrollment agent, or a template
 demanding signatures on the request can each still refuse. Nor is it a promise
-about `--local`: that answers for *you*, and the template's permissions are
+about `--operator`: that answers for *you*, and the template's permissions are
 about the service account.
 :::
 

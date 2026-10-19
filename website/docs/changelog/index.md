@@ -159,7 +159,7 @@ title: Changelog
 
 - **`hortval adcs check` asks the service account.** When the configuration
   declares one, the probe runs under that account through the control service,
-  and the report names the identity it answered as. `--local` probes as you
+  and the report names the identity it answered as. `--operator` probes as you
   instead.
 
   A certificate template grants Enroll to the identity the server runs as, not

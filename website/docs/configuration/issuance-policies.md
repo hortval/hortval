@@ -42,6 +42,7 @@ issuance-policies:
 | `dns-validation-profile` | Conditional | Profile to use for challenge validation. Required if more than one profile exists. |
 | `dns.allow` | Yes | DNS scope rules (see below). Must not be empty. |
 | `dns.deny` | No | DNS names to explicitly reject |
+| `max-san` | No | Maximum DNS SAN entries in one order. Default: `100`. `0` takes the default. |
 | `signature.allowed-algorithms` | No | Allowed signing algorithms. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
 | `signature.min-rsa-bits` | No | Minimum RSA key size. Default: `3072`. Floor: `2048`. |
 | `signature.allowed-ec-curves` | No | Allowed EC curves. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
