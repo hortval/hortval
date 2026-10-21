@@ -92,8 +92,10 @@ authorities:
       ca-name: "PKI\\CORP-CA"
       certificate-template: "ACME-Server-EC"
     signature:
-      allowed-algorithms: ["ECDSA-SHA256"]
-      allowed-ec-curves: ["P-256"]
+      allowed-algorithms:
+        - "ECDSA-SHA256"
+      allowed-ec-curves:
+        - "P-256"
 
   - name: ca-rsa
     type: adcs
@@ -101,7 +103,8 @@ authorities:
       ca-name: "PKI\\CORP-CA"
       certificate-template: "ACME-Server-RSA"
     signature:
-      allowed-algorithms: ["RSA-SHA256"]
+      allowed-algorithms:
+        - "RSA-SHA256"
       min-rsa-bits: 3072
 
 issuance-policies:
@@ -112,7 +115,9 @@ issuance-policies:
 
 policy-bindings:
   - policy: corp-server
-    authorities: [ca-ec, ca-rsa]
+    authorities:
+      - ca-ec
+      - ca-rsa
 ```
 
 An ECDSA P-256 request is issued from `ACME-Server-EC`, an RSA 3072 request from

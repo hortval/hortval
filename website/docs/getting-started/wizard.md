@@ -78,10 +78,15 @@ A YAML file equivalent to `config-minimal.yml` plus the choices you made:
 - `workdir`
 - `tls-certificate-manager.bundles[0]` (auto-filled hosts list from the public URL)
 - `dns-validation-profiles[0]` with each zone you declared
-- `authorities[0]` (fully configured, `fake` or `adcs`)
+- `authorities[0]` (fully configured, `fake` or `adcs`) — with a `signature:`
+  block when the wizard was able to read the key your ADCS template requires.
+  It writes nothing it had to guess: with no block, the product's own defaults
+  apply
 - `issuance-policies[0]` with the depth/wildcard rules you chose, plus an
   explicit `=<public_host>` allow so the server can always issue its own cert
 - `policy-bindings` written explicitly so the relationship is obvious
+- `service:` with the account you chose, on Windows — a gMSA, a domain account,
+  or `NetworkService`
 
 ## What's next
 
@@ -98,8 +103,26 @@ server:
    be asked for the deployment environment (prod, dev, staging, uat).
 4. **Skip** — prints the commands you can run later.
 
-Whichever branch you pick, the wizard prints the final commands you need
-(typically `hortval serve`) and exits.
+Whichever branch you pick, the wizard prints the exact commands you need and
+exits. They name the binary **as you invoked it**, so they paste as-is even
+before you have renamed the download.
+
+### When the configuration declares a service account
+
+The order changes, and the wizard says so. Installing comes first:
+
+```powershell
+hortval install -f <the file the wizard wrote>
+```
+
+It copies that file into the data directory, from where the service — and your
+own commands, without `-f` — will read it. See
+[Installation](installation.md#windows-service).
+
+Then the licence, and this part matters: it runs **under the service account**,
+never as you, even from an elevated console. Running it as yourself records
+*you* as the installation's expected identity, and the service is then refused
+when it starts.
 
 ## Reproduce a setup
 

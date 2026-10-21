@@ -95,8 +95,8 @@ mark — in that order, because unblocking is you asserting where the file came
 from, and that assertion is only worth something once you have checked it:
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
-# Status must be Valid, signer SAFE PIC TECHNOLOGIES
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+# Status must be Valid, signer SAFE PIC TECHNOLOGIES, timestamp not empty
 
 Unblock-File .\hortval-vX.Y.Z-windows-amd64.exe
 ```

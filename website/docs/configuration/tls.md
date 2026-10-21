@@ -262,7 +262,8 @@ Support differs, and the difference matters when you pick one for option 2:
 tls-certificate-manager:
   bundles:
     - name: public
-      hosts: ["acme.example.com"]
+      hosts:
+        - "acme.example.com"
       mode: files                 # certificate obtained elsewhere, e.g. DNS-01
       local-cert-file: "/etc/hortval/fullchain.pem"
       local-key-file: "/etc/hortval/privkey.pem"

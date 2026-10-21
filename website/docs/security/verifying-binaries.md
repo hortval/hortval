@@ -25,12 +25,20 @@ Check it before running anything — on every install, including binaries that
 reached you through an internal mirror or a deployment tool:
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 `Status` must read `Valid`, and the signer must be **SAFE PIC TECHNOLOGIES**. A
 `NotSigned` or `HashMismatch` means the file is not the one that was published —
 re-download it.
+
+`TimeStamperCertificate` must not be empty: without it the signature would stop
+verifying within days, when the signing certificate expires.
+
+Both certificates show an expiry date — a few days for the signer, about a year
+for the timestamp — and **neither of them ends the signature**. The check asks
+whether each one was valid when it was used, which is what the timestamp
+proves.
 
 :::caution Signed does not mean SmartScreen goes away
 It still appears. What changes is that the dialog now shows the **publisher's
@@ -98,7 +106,7 @@ anything once you have checked the signature, so check it first.
 **1. Verify the signature** (this is the actual control):
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 `Status` must be `Valid` and the signer **SAFE PIC TECHNOLOGIES**. If it is
