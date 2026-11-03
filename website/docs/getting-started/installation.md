@@ -15,8 +15,9 @@ none of them guesses what the previous should have said.
 | 3 | `hortval cold-start init --plan=<plan>` | opens a 7-day evaluation window — or [install your licence](license.md) instead |
 | 4 | `hortval serve -f <config>` | starts the registered service and shows you its boot |
 
-Step 2 is **Windows only**. On Linux you place the files and write a `systemd`
-unit yourself — both are covered below.
+Step 2 is **Windows only**, and so is running Hortval as a service. Windows is
+the platform Hortval is deployed on; read [Linux and macOS](#linux-and-macos)
+before you plan anything there.
 
 :::tip In a hurry
 `hortval init` ends by printing these very commands, filled in with your own
@@ -90,8 +91,9 @@ Windows, from an **elevated** console:
 hortval install -f C:\hortval\config.yml
 ```
 
-Details, flags and account kinds: [Windows service](#windows-service) below. On
-Linux, place the binary and write a unit — see [Linux (systemd)](#linux-systemd).
+Details, flags and account kinds: [Windows service](#windows-service) below.
+There is no equivalent step on Linux or macOS — see
+[Linux and macOS](#linux-and-macos).
 
 ## Step 3 — Activate
 
@@ -301,47 +303,41 @@ Reusing an existing administrative account defeats the point: enrollment on one
 template is the only right Hortval needs on your PKI, and whatever else the
 account carries is available to anything that reaches the service.
 
-### Linux (systemd)
+### Linux and macOS
 
-Create a unit file under `/etc/systemd/system/hortval.service`:
+**Windows is the only platform Hortval is deployed on** — as the
+[requirements](#requirements) say, Linux is dev and test. The Linux and macOS
+binaries exist so you can run the product locally: try the ACME flow, read the
+configuration reference against a real server, drive a client. That is what they
+are for.
 
-```ini
-[Unit]
-Description=Hortval ACME server
-After=network-online.target
-Wants=network-online.target
+So, on those platforms:
 
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/hortval -f /etc/hortval/config.yml
-Restart=on-failure
-RestartSec=5s
-User=hortval
-Group=hortval
-# Hardening — adjust to your environment
-NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=/var/lib/hortval
-ProtectHome=true
+- **Nothing registers a service.** No `systemd` unit, no `launchd` job, and no
+  such deployment is supported. `hortval serve -f <config>` runs in the
+  foreground, which is what the binaries are there for.
+- **ADCS is out of reach.** Enrollment is Windows-only, with both connectors. Use
+  the **fake PKI** authority instead — see
+  [Configuration / Authorities](../configuration/authorities).
 
-[Install]
-WantedBy=multi-user.target
-```
-
-Then enable and start:
+If you write a unit anyway, **run `hortval install` as the account that unit will
+use** — not as root. There is no data-root default on this platform, so say
+where it goes:
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now hortval
-sudo journalctl -u hortval -f
+sudo install -d -o hortval -g hortval /var/lib/hortval
+sudo -u hortval hortval install -f /etc/hortval/config.yml --data-dir /var/lib/hortval
 ```
 
-:::info Linux without ADCS
-The Linux binary cannot submit to ADCS — ADCS enrollment is Windows-only (both connectors). For local testing on Linux, use the **fake PKI** authority — see [Configuration / Authorities](../configuration/authorities).
-:::
+Hortval never changes the owner of a file it creates, on any platform. On Linux
+that means the data directory, the node marker and the audit log belong to
+whoever ran the command, and nothing else can open them. Install as root and then
+start a unit under `User=hortval`, and the server refuses to boot — on the node
+marker it cannot read. Install as the account, and the question never comes up.
+The unit itself is yours; we do not ship one, because we do not test one.
 
 ### After deployment
 
-- Logs land in the OS log sink (Event Log on Windows, `journalctl` on systemd). See [Logging](../administration/logging.md) for tuning log format and per-service levels.
+- Logs land in the Windows Event Log and in the configured log file. See [Logging](../administration/logging.md) for tuning log format and per-service levels, and for keeping stderr captured.
 - Make sure your monitoring picks up restarts and license-related warnings — see [License enforcement](../administration/license-enforcement.md) for the events emitted at boot and on every refused order.
 - Plan for backups of the work directory (database + audit log) — see [Backup and restore](../administration/backup.md).
