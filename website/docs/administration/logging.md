@@ -231,6 +231,7 @@ Two names changed in 0.9.5 and have **no alias** — `Certeasy-acme-server` beca
 | `main` | Startup and shutdown: configuration, working directory, schema gate |
 | `audit` | Tamper-evident audit log (open, rotate, chain recovery) |
 | `fakepki` | Built-in test PKI — CA generation and issuance |
+| `certmanager` | The server's own TLS certificate — acquisition, renewal, and the on-disk cache |
 
 The list is exhaustive as of 0.9.6, and it has to be: a name absent from it is
 refused. It is kept in step with the code by a test that scans every service

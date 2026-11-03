@@ -45,8 +45,15 @@ The command:
 3. If the check fails and `--allow-incomplete` is not set: exits non-zero
    without producing a file.
 4. If the check fails and `--allow-incomplete` is set: prints a warning,
-   produces the backup, and exits with code `2` (distinguishes from a clean
-   success).
+   produces the backup, and exits with code `7` — *produced, and suspect*. The
+   file exists and may still be the best available, so treat it neither as a
+   clean backup nor as none.
+
+   :::warning Changed in 0.9.6
+   This was code `2` in earlier releases, which a script could not tell apart
+   from a malformed command line. `hortval backup create -h` lists every code
+   this command returns.
+   :::
 5. Runs `VACUUM INTO` against the destination path. SQLite refuses to
    overwrite an existing destination — pick a fresh filename.
 

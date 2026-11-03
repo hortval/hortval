@@ -31,6 +31,24 @@ title: Changelog
   redirected, and neither is anything running under NSSM, a scheduled task or a
   redirected `.bat`, where stderr is a real pipe somebody arranged.
 
+- **Every command's help was rewritten for whoever runs the product.** Each one
+  now states what it CHANGES — or that it changes nothing — whether it is safe
+  to run again, and what is left behind if it stops partway. Design rationale,
+  internal references and ticket numbers are gone from all of them.
+
+  `hortval -hh` opens with **the words this product uses** — the resident, the
+  control service, a zone, a corridor, the marker, a window — each explained
+  once, in one place. Several commands were readable only if you already knew
+  those words.
+
+  Two corrections worth naming, because they may change what you do:
+  `hortval service credentials` now says plainly that it does NOT change the
+  account's password, only what the services are told it is — change it in your
+  directory first. And `hortval install` and `hortval uninstall` no longer claim
+  that elevation is always required: it is needed to register the services, so a
+  configuration that declares no service account does not need an elevated
+  console.
+
 - **`logs.format` decides from the destination when you leave it empty**: text on
   the event log, json everywhere else. A value you write is honoured everywhere.
   See [Logging](../administration/logging.md).
@@ -311,6 +329,82 @@ title: Changelog
   runbooks read `boot.log`, they read a file that is no longer written.** There
   is no replacement path to point them at: read the configured log, or the event
   log.
+
+- **A command is required: `hortval` on its own no longer starts the server.**
+  Neither does `hortval -f config.yml`. Both now print the short help and exit
+  `2`. Only `-h`, `-hh`, `help`, `-v` and `--version` answer without a command;
+  everything else needs one, and starting the server is `hortval serve -f
+  <config>`.
+
+  The bare form started an ACME server on whichever configuration the search
+  path happened to return — so typing the command to see what it does launched a
+  server, and naming a file without saying what to do with it started one on
+  that file. In both cases the verb was never typed, and the command did
+  something nobody wrote.
+
+  **Registered services and documented commands are unaffected**: a service
+  registration names `serve -f <config>`, and every command on this site is
+  written with its verb. If you have a wrapper script, a scheduled task or a
+  shell alias that relies on the implicit form, add `serve`.
+
+- **An argument a command does not take is now refused.** `hortval serve
+  config.yml` used to ignore the file it names and load another one — the
+  failure mode being a server running on a configuration nobody chose. It now
+  exits `2` and, when the argument looks like a path, says what you probably
+  meant: *did you mean `-f config.yml` ?*
+
+  Every command refuses its stray arguments, not just the three that used to.
+  The two that legitimately take one — `hortval license install <path>` and
+  `hortval license register <key>` — still do.
+
+- **`hortval -h` now shows one level, and `-hh` shows everything.** The top-level
+  help was 242 lines, the first fourteen of which explained where `-f` is
+  searched before a single command was named. It is now 32 lines: the commands
+  and what they do. `hortval -hh`, and `hortval help`, print everything below
+  them; `hortval <command> -h` prints that command's full help, which on a leaf
+  command is the same thing.
+
+  **If a script greps the top-level help, point it at `-hh`.** A command's own
+  `-h` is unchanged in kind and now also lists the options it accepts, derived
+  from the command itself rather than written beside it.
+
+- **Five situations return a different exit code.** Every verb's `-h` now ends
+  with an `Exit codes:` block listing what that verb returns, which is the
+  authoritative list.
+
+  | situation | was | now |
+  |---|---|---|
+  | `hortval backup create --allow-incomplete` produced a backup whose integrity check failed | `2` | `7` |
+  | `hortval init -o <file>` where the file already exists | `1` | `3` |
+  | `hortval license install` / `refresh` where the licence verifies but its entitlements do not fit the running configuration | `1` | `3` |
+  | `hortval service eventlog` read the registration and the source is NOT there | `1` | `6` |
+  | a Windows-only command naming a service it cannot open, or run on a host with no service manager | `2` | `1` |
+
+  The first is the one a script is most likely to read: a backup produced but
+  suspect was indistinguishable from a forgotten `--output`. `7` means
+  *produced, and the product is suspect* — the file exists and may still be the
+  best available, so treat it neither as a clean backup nor as none. See
+  [Backup and restore](../administration/backup.md).
+
+  The next two move a refusal **an explicit flag overrides** onto `3`, which is
+  what that code means across the product: `--force` in both cases. They
+  previously shared `1` with refusals no flag fixes — an output path that cannot
+  be written at all, a licence file that does not verify — so a script could not
+  tell "pass `--force` if you meant it" from "something is actually wrong".
+
+  `hortval service eventlog` is the probe you run before deciding to register
+  the event log source, and its `1` could not be told apart from "the registry
+  could not be read". It now answers `6` — *the thing reported on is not
+  there* — which is what `hortval status` returns for a service that is not
+  running. `1` keeps its meaning: the question could not be answered.
+
+  The last narrows `2` to its one meaning, a malformed command line. A
+  well-formed command whose target does not exist on this host is a refusal
+  before acting, with nothing touched, and that is `1`.
+
+  **A script that treats any non-zero exit as a failure keeps working.** One
+  that branches on a specific value should check these four.
+
 ## v0.9.5.1 - 2026-10-09
 
 *A security patch on v0.9.5.*
