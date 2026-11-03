@@ -80,10 +80,15 @@ the gate exists so a restart nobody decided cannot pick it for you.
 A minor adds capability, a patch fixes. Either way the upgrade is the same three
 steps: back up, replace the binary, restart.
 
-Each minor is supported for **twelve months**. Security fixes ship in the current
-release, and upgrading is how you receive them. If we do introduce a breaking
-change, the fix is **backported** to the minors still inside their twelve months:
-the backport is the price of our own break, not a service you have to ask for.
+Each minor is supported for **twelve months**, so you plan your upgrades on your
+calendar, not ours. During those twelve months, a fix for a **critical or high**
+security issue ships as a patch on that minor — most often an update of a library
+Hortval is built with, which counts as high as soon as it is reachable over the
+network. Lower-severity fixes ship on the latest minor, and upgrading
+is how you receive them. If we do introduce a breaking change, its fixes are
+**backported** to the minors still inside their twelve months, whatever their
+severity: the backport is the price of our own break, not a service you have to
+ask for.
 
 **Before 1.0.0 — that is, today — the 0.9.x series still asks you to edit your
 configuration.** v0.9.4 and v0.9.5 carry fourteen breaking changes between them,
@@ -102,6 +107,14 @@ external rotation of the audit file was withdrawn, and `logs.file` and
 So what stops at 1.0.0 is not "breaking your system" but **"asking you to edit
 your configuration again"**. Every [changelog](../changelog/) entry until then
 carries its own "Breaking changes" section and an upgrade guide.
+
+**Security fixes before 1.0.0 ship on the latest 0.9.x only.** They come as a
+patch with a fourth number, which changes nothing but the fix: replace the binary
+and restart. v0.9.5.1 was the first: a crash of the HTTP/2 server Hortval exposes
+on its ACME listener, reachable without authentication (Go advisory GO-2026-6617,
+closed by the Go 1.26.9 toolchain). An older 0.9.x does not receive them, so
+staying on one means planning the configuration edits of the upgrade instead. The
+twelve-month support and the backports described above start with 1.0.0.
 
 ## `hortval migrate`
 
