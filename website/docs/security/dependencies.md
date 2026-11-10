@@ -104,7 +104,7 @@ It requires software vendors to:
 NIS2 applies to operators of essential and important entities. If your organization falls under NIS2, deploying Hortval for internal certificate automation contributes to:
 
 - **Supply chain security**: all dependencies are open source and auditable
-- **Incident response**: tamper-evident audit log (JSONL + HMAC chain) records all certificate operations
+- **Incident response**: tamper-evident audit trail (signed JSONL, chained) records all certificate operations
 - **Patch management**: single binary deployment simplifies updates
 
 ### Go Supply Chain Security

@@ -175,6 +175,59 @@ title: Changelog
 
 ### Breaking changes
 
+- **Every audit line is now SIGNED, and the line format changed with it.**
+  `schema` is `"2"`. The `mac` field became `sig` — the line&#39;s own signature —
+  and `prev_mac` became `prev`, which carries the previous record&#39;s signature.
+  Each line also carries the `server_id` of the node that wrote it, inside the
+  signed bytes.
+
+  What this buys: a trail can be checked **without the database**. A copy of the
+  directory plus the fingerprint of the key in use is enough to verify every
+  line, every junction and every segment boundary — which is what lets an
+  auditor work from an archive, on any machine.
+
+  **What to check:** anything parsing the trail for `mac` or `prev_mac` reads
+  fields that no longer exist. Point it at `sig` and `prev`.
+
+  :::danger A trail written before this release is not checked by this release
+  Earlier trails are MAC-chained and carry no per-line signature, so this
+  version answers `this trail holds N file(s) and none of them announces a
+  signing key, so there is nothing to check them against`. The reverse is also
+  true: a release predating this one cannot read a trail written now.
+
+  Keep the binary that wrote it to check archived history, and treat the
+  segments from before the upgrade as closed archive. Nothing is lost and
+  nothing is rewritten — the files stay exactly as they are.
+  :::
+
+- **The audit signing key has to be handed over, and it rotates.** `hortval
+  audit keys` prints the keys of this installation and which one is in use;
+  `hortval audit verify -dir <directory> -trust <fingerprint>` is what somebody
+  checks a trail with, needing no database and no configuration.
+
+  The key rotates on its own within a month, and `hortval audit rotate-key` or
+  `hortval audit revoke-key` rotate it on demand. **Each rotation means handing
+  the new fingerprint over**: only the key the trail currently signs with opens
+  it, because a hand-over is signed by the key being replaced — so whoever held
+  a retired key could otherwise endorse a successor of their own. See
+  [The signing key](../administration/audit.md#the-signing-key).
+
+- **The audit trail now segments by default.** `audit.rotate.max-size-mb` was
+  `0` — one file growing without bound — and is now `50`. Nothing is deleted:
+  Hortval never evicts an audit segment, so the setting only decides where one
+  file ends and the next begins.
+
+  **What to check:** a collector or an archiver pointed at the file *name*
+  `audit.log` stops seeing new entries once the first segment closes. Point it at
+  the **directory** instead — closed segments sit beside the active file and are
+  immutable. An existing trail needs no migration, but it is no longer covered
+  by this version&#39;s check — see the line format below.
+
+  `max-size-mb: 0` still means no size-driven rotation, which now gives **one
+  segment per run** rather than one file for the installation's lifetime: a
+  segment carries its own closing record, so a start opens a fresh one instead
+  of appending. If you want one segment per day, restart the service daily.
+
 - **`hortval adcs check` asks the service account.** When the configuration
   declares one, the probe runs under that account through the control service,
   and the report names the identity it answered as. `--operator` probes as you

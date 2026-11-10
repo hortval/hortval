@@ -314,7 +314,7 @@ renewal-info:
   window-width: 48h                    # Spread renewals across this duration
   retry-after: 6h                      # Sent as Retry-After header on responses
 
-# ── Audit log (HMAC-chained JSONL) ────────────────────────────────────────────
+# ── Audit trail (signed JSONL) ────────────────────────────────────────────
 # Enabled by default. Omit this section to apply the defaults shown below.
 # Verify the chain with: hortval audit verify -f config.yml
 audit:
@@ -324,8 +324,9 @@ audit:
                                        # Empty → <configdir>/audit.
                                        # Was `path` until 0.9.5.
   rotate:
-    # 0 → a single segment that grows indefinitely. Above 0, Hortval starts a
-    # new dated segment at that size. External rotation (logrotate, Scheduled
+    # Where a segment is cut DURING a run; 0 = no size-driven rotation, which
+    # gives one segment per run — a start always opens a fresh one.
+    # External rotation (logrotate, Scheduled
     # Task) on this file is NOT supported: it breaks the tamper-evident chain.
     # There is no max-backups here — Hortval never deletes an audit segment.
     max-size-mb: 0

@@ -67,8 +67,10 @@ operational identifiers — order IDs, DNS names, certificate fingerprints, key
 thumbprints. Contact addresses are not recorded as of **v0.9.6**; logs from
 earlier versions hold one in each `account.create` entry.
 
-Entries form an HMAC chain anchored on your installation ID. `hortval audit
-verify` walks it and reports the first entry that does not match.
+Each entry is signed and carries the signature of the entry before it, the
+first being anchored on your installation ID. `hortval audit verify` walks the
+trail and reports every entry that does not match — it does not stop at the
+first.
 
 `audit.rotate.max-size-mb` splits the log into dated segments. Hortval never
 deletes a segment, and the `audit` section has no `max-backups` setting.

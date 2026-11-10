@@ -23,7 +23,7 @@ Hortval is configured with a single YAML file. The parser is strict: unknown fie
 | [`workers`](./workers) | No | Async job engine tuning |
 | [`rate-limiting`](./rate-limiting) | No | Per-IP, per-account, and duplicate-certificate rate limits |
 | [`renewal-info`](./renewal-info) | No | ACME Renewal Information (RFC 9773) — suggested renewal window |
-| [`audit`](../administration/audit) | No | Tamper-evident audit log (HMAC-chained JSONL) |
+| [`audit`](../administration/audit) | No | Tamper-evident audit trail (JSONL, one signature per line) |
 | `workdir` | **Yes** | Base directory for runtime files — absolute, no default |
 
 ## Runtime Model

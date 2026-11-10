@@ -68,8 +68,9 @@ template with `certutil -v -template` and warns on excess rights.
 
 ## Audit logging
 
-**Where it's handled**: Hortval ships a dedicated, tamper-evident audit log (JSONL
-with an HMAC chain, verifiable via `hortval audit verify`) covering account, order,
+**Where it's handled**: Hortval ships a dedicated, tamper-evident audit trail (JSONL,
+each line signed and chained to the one before it, verifiable via
+`hortval audit verify`) covering account, order,
 challenge, issuance and revocation events — independent of the application log. See
 [Audit log](../administration/audit.md).
 
@@ -78,11 +79,35 @@ log file, which remain on your operational side.
 
 ---
 
+## The Hortval host
+
+**Where it's handled**: the installer applies strict permissions to every
+directory Hortval uses, and every file Hortval writes is created with them.
+Permissions are not inherited from the parent folder, so the read access that
+local users normally get there does not apply. Each directory is open only to
+the accounts that need it: the service account and the
+[operators group](../configuration/service.md#operators--who-may-start-the-services)
+you declare.
+
+This lowers the risk on a shared server, but does not remove it: every other
+user or application that can sign in still starts from a local account. And an
+account allowed to operate a service that runs as LocalSystem is, in effect, an
+administrator of the machine — no permission set by Hortval can hold it back.
+
+**Recommendation**: run Hortval on a **dedicated Windows server**, where only the
+operators who administer it can sign in. Our security assessments assume this
+deployment.
+
+**To confirm together**: who can sign in to the server, and which other services
+run on it.
+
+---
+
 ## Enforced entirely by Hortval (for reference)
 
 Handled in Hortval code, no operator action needed:
 
-- Subject validation: only empty or `CN=<dns>` accepted (`common/x509v/certificate_context.go`)
+- Subject validation: only empty or `CN=<dns>` accepted
 - SAN validation: DNS names only — no otherName/UPN/email/IP/URI
 - Client CSR EKU: constrained to Server Authentication; extra EKUs rejected unless explicitly allowed via `csr.allowed-extra-eku`
 - Template selection: never exposed to ACME clients

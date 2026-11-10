@@ -22,8 +22,8 @@ cost you.
 
 A major is therefore **neither a rewrite, nor a new licence, nor a migration
 project**. Your licence covers every version, your ACME clients never change
-because the interface is RFC 8555 and not our API, and from 1.0.0 onward no
-release asks you to edit your configuration. See
+because the interface is RFC 8555 and not our API, and from 1.0.0 onward a
+configuration change is converted for you instead of rewritten by hand. See
 [Versions and support](../administration/migrations.md#versions-and-support).
 
 Legend: ✅ shipped · 🎯 next release in flight.
@@ -37,7 +37,7 @@ Legend: ✅ shipped · 🎯 next release in flight.
 | HTTP-01 / DNS-01 / TLS-ALPN-01 challenges | 0.9 ✅ | All | Validation flexibility on every network topology |
 | ADCS bridge via `certreq.exe` + built-in fake PKI for testing | 0.9 ✅ | All | Core promise: bridge ACME to your existing ADCS |
 | SQLite (default), PostgreSQL and SQL Server backends | 0.9 ✅ | All / PostgreSQL and SQL Server on Pro+ | Operators pick the persistence they already operate |
-| Tamper-evident audit log (JSONL + HMAC chain + `audit verify`) | 0.9 ✅ | All | Compliance and forensic without DB lock contention |
+| Tamper-evident audit trail (signed JSONL + chain + `audit verify`) | 0.9 ✅ | All | Compliance and forensic without DB lock contention |
 | SQLite backup CLI (`backup create` / `backup verify`) | 0.9 ✅ | All | Disaster recovery without a 3rd-party tool |
 | License enforcement (strict boot + acknowledgement) | 0.9 ✅ | All | Predictable cost ceiling, no surprise billing |
 | Graceful HTTP shutdown | 0.9 ✅ | All | Zero in-flight cert lost on `systemctl restart` |
@@ -53,10 +53,14 @@ Legend: ✅ shipped · 🎯 next release in flight.
 | Authenticode-signed Windows binary | 0.9.5 ✅ | All | SmartScreen names SAFE PIC TECHNOLOGIES instead of "Unknown publisher" — one less obstacle to getting it approved |
 | SQL Server integrated authentication (`authenticator=winsspi`) | 0.9.5 ✅ | Pro / Enterprise | No SQL password in `config.yml`: Hortval connects as the Windows account it runs under |
 | Native Windows service (SCM handshake), Windows event log, and a `hortval diag` subcommand to prove where the messages went | 0.9.6 🎯 | All | On the platform Hortval targets, "runs as a service" is what deployment means |
-| ADCS lab documentation completed (certificate-template creation in `certtmpl.msc`, SAN and EKU settings, Windows host prerequisites, troubleshooting) | 0.9.7 | All | Customers can deploy without contacting support — CA privileges, EC/RSA templates and `hortval adcs check` are already documented |
+| ADCS lab documentation completed (certificate-template creation in `certtmpl.msc`, SAN and EKU settings, Windows host prerequisites, troubleshooting) | 0.9.6 🎯 | All | Customers can deploy without contacting support — CA privileges, EC/RSA templates and `hortval adcs check` are already documented |
+| Last configuration changes made by hand: the database section, command exit codes, a minimum size for ACME account keys, and a check that the certificate returned by the CA matches the order | 0.9.6 🎯 | All | From 1.0.0 onward, a configuration change is converted for you |
+| In-place upgrade (`hortval update`) and rollback to the previous binary (`hortval update --revert`) | 1.0 | All | Upgrade without uninstalling, and without typing the service account password again |
+| ADCS test issuance on demand (`hortval adcs check --issue`): requests a certificate for an unusable name, under the service account | 1.0 | All | Answers "does my CA issue for Hortval?" without an ACME client |
+| Security review of the network-facing surface | 1.0 | All | Everything reachable from the network is reviewed again before the stability commitment starts |
 | Cleanup / retention of expired ACME records | 1.0 | All | Long-term operations: the database stops growing forever |
 | Health / metrics endpoints (`/healthz`, `/readyz`, Prometheus `/metrics`) | 1.0 | All | Drop-in integration with existing supervision (Zabbix, Centreon, Prometheus, Grafana) |
-| PKI health checks + load-balanced CAs (Ping at boot + runtime) | 1.0 | All | Mis-configured CAs fail loudly at boot; `round_robin` policy actually skips unhealthy CAs |
+| PKI health checks + load-balanced CAs (Ping at boot + runtime) | 1.1 | All | Mis-configured CAs fail loudly at boot; `round_robin` policy actually skips unhealthy CAs |
 | ARI `replaces` semantics (RFC 9773 §5: link, persist, collapse window) | 1.1 | All | Full benefit of ARI in multi-instance fleets |
 | Split deployment (Tier 0 connector + ACME responder on separate host) | 2.0 | Enterprise | Keep the ADCS-touching component on Tier 0, expose ACME elsewhere |
 | Active/Active high availability (multi-node) | 2.0 | Enterprise | Uptime without a manual failover step |
@@ -68,7 +72,7 @@ Legend: ✅ shipped · 🎯 next release in flight.
 
 ## Compliance and RFC gaps
 
-The RFC and integration gaps documented in [Standards & RFC support](../reference/standards-compliance.md) are tracked in the table above. ADCS revocation propagation closed in **0.9.3 ✅**; the remaining "1.0" entries close the operational gaps still visible to a standard ACME client today. External Account Binding (EAB) is planned for 2.0.
+The RFC and integration gaps documented in [Standards & RFC support](../reference/standards-compliance.md) are tracked in the table above. ADCS revocation propagation closed in **0.9.3 ✅**; the remaining gaps close in the 1.0 patch releases. External Account Binding (EAB) is planned for 2.0.
 
 ## Pricing and feature gating
 

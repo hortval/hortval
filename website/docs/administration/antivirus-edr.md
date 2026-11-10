@@ -7,9 +7,11 @@ title: Antivirus & EDR
 
 :::tip Native connector (default): no `certreq.exe` spawn
 Since **v0.9.2** the default ADCS connector (`type: adcs` / `adcs-native`)
-enrolls **in-process** — Hortval launches no child process. The LOLBin
-parent-child signature that strict EDRs used to flag (the same pattern as
-offensive ADCS tooling such as Certify / Certipy) is simply not produced. For a
+enrolls **in-process** — Hortval launches no child process to issue a
+certificate. The LOLBin parent-child signature that strict EDRs used to flag (the
+same pattern as offensive ADCS tooling such as Certify / Certipy) is simply not
+produced. One child process remains: the ADCS preflight runs `certutil.exe`, at
+each start by default — see [below](#the-certutilexe-row-deserves-its-own-paragraph). For a
 default deployment, the certreq-specific guidance on this page **does not
 apply** — the remaining host activity (an HTTPS listener, a local database, an
 append-only log) is benign.
@@ -20,7 +22,7 @@ The certreq.exe details below apply **only if you explicitly chose the
 
 With the **native connector (default)**, Hortval on a Windows ADCS host binds
 an HTTPS listener, writes to a local database, and appends to an audit log — no
-child process, no transient certificate files on disk.
+child process to issue certificates, no transient certificate files on disk.
 
 With the **`adcs-cli` connector**, Hortval additionally spawns `certreq.exe`
 and writes transient CSR / certificate files for each issuance. Endpoint
@@ -41,14 +43,14 @@ product, and your security team owns the final policy.
 | Writes to the SQLite database file in `<workdir>` | Continuous | both | Large write rate to an opaque file format |
 | Appends to `<workdir>/audit.log` | Every protocol event | both | Log file growth is usually benign |
 | Enrolls in-process via the Windows certificate API | Every order finalize / status poll | native (default) | No child process; indistinguishable from a normal enrollment client |
-| **Spawns `certutil.exe`** — see below | `hortval adcs check`, `hortval init`, and `hortval install` | **both** | New parent → `certutil.exe` chains. `certutil` is one of the most-watched Windows binaries |
+| **Spawns `certutil.exe`** — see below | each server start (unless [`service.adcs-preflight`](../configuration/service.md#adcs-preflight-when-certutil-may-run) is `on-demand` or `never`), `hortval adcs check`, `hortval init`, and `hortval install` | **both** | New parent → `certutil.exe` chains. `certutil` is one of the most-watched Windows binaries |
 | Spawns `certreq.exe -submit`, `-retrieve`, `-config` | Every order finalize, every status poll | `adcs-cli` only | New parent → `certreq.exe` chains are uncommon outside auto-enrollment, EDRs often score them |
 | Writes `*.csr`, `*.cer`, `*.req` to `<workdir>/adcs/` | Transient, deleted within seconds of each issuance | `adcs-cli` only | File-creation+deletion bursts of certificate-looking content |
 
 ### The `certutil.exe` row deserves its own paragraph
 
-The ADCS preflight — what `hortval adcs check` reports, and what `hortval init`
-reads to propose a key — asks the CA and Active Directory three questions, and it
+The ADCS preflight — what `hortval adcs check` reports, what the server checks at
+each start, and what `hortval init` reads to propose a key — asks the CA and Active Directory three questions, and it
 asks them through `certutil.exe`. **On both connectors**, including the native
 one: the preflight does not depend on which driver issues certificates.
 

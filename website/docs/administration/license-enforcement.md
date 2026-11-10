@@ -341,8 +341,8 @@ events are emitted:
 | `cold_start.init_rejected` | `cold-start init` was refused because the configuration does not match the chosen plan. | `deny` (`reason=config_mismatch`) | `plan`, `driver`, `configured_cas`, `reasons` |
 | `cold_start.extend` | An operator opened a new 7-day window via `hortval cold-start extend --confirm`. | `allow` (`reason=operator_extend`) | `plan`, `anchor`, `cap_at`, `expires_at` |
 
-The audit log is tamper-evident (HMAC chain anchored on the installation
-identifier). Use `hortval audit verify` to validate it. See the
+The audit trail is tamper-evident: each line is signed, chained to the one
+before it, and the first is anchored on the installation identifier. Use `hortval audit verify` to validate it. See the
 [Audit log page](audit.md) for the file format and rotation behaviour.
 
 ## Example acknowledgement output
