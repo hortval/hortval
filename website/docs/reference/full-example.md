@@ -287,9 +287,9 @@ rate-limiting:
 
   order-creation:                      # Per-account caps on new-order
     enabled: true
-    orders-per-account-per-hour: 20
-    order-burst: 5
-    san-budget-per-account-per-hour: 100
+    orders-per-account-per-hour: 100
+    order-burst: 20
+    san-budget-per-account-per-hour: 300
 
   duplicate-certificate:               # Anti-runaway: same FQDN set per account
     enabled: true                      # Set to false to disable entirely
@@ -303,10 +303,10 @@ rate-limiting:
 
   pending-authorizations:              # Anti-DoS: in-flight authzs per account
     enabled: true
-    max: 30                            # Calibrated for 1 machine = 1 account
+    max: 300                           # At least the largest max-san
 
 # ── Renewal Information (ARI, RFC 9773) ───────────────────────────────────────
-# Always active — endpoint advertised in /directory as renewalInfo.
+# Always active — endpoint advertised in the ACME directory as renewalInfo.
 # Omit this section to apply the defaults.
 renewal-info:
   lifetime-fraction: 2/3               # Window opens at notBefore + lifetime*2/3

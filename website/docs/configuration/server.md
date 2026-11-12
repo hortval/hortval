@@ -36,7 +36,7 @@ server:
 | `write-timeout` | `30s` | No | Timeout for writing the response. |
 | `idle-timeout` | `60s` | No | Keep-alive idle connection timeout. |
 | `max-body-bytes` | `1048576` (1 MB) | No | Maximum request body size. |
-| `shutdown-timeout` | `30s` | No | Graceful shutdown wait time. Must be ≤ `workers.drain-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
+| `shutdown-timeout` | `30s` | No | How long a stop waits for in-flight HTTP requests. It runs in parallel with `workers.drain-timeout`, and the longer of the two bounds the stop. See [Graceful shutdown](../administration/shutdown.md). |
 | `remote-ip-header` | — | No | Header to trust for the client IP (e.g. `X-Forwarded-For`). Only used if `trusted-proxies` is set. |
 | `trusted-proxies` | — | No | CIDR ranges of trusted reverse proxies. |
 

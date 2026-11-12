@@ -210,8 +210,9 @@ order, licence refusal).
 ### Audit log
 
 - Round-trip write + verify on every supported database backend.
-- The audit secret is redacted from database debug logs, checked on both log
-  formats, and stored and read back unchanged on every supported backend.
+- The private half of the audit signing key is redacted from database debug
+  logs, checked on both log formats, and stored and read back unchanged on
+  every supported backend.
 - Each line's own signature, checked against the key its segment declares.
 - The key lifecycle: a hand-over is reached backwards from the key in use and
   refused forwards from a key that has been replaced, and the successor of a

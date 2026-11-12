@@ -5,78 +5,90 @@ title: Dependencies & SBOM
 
 # Dependencies & SBOM
 
-Hortval is a Go binary with a small, auditable dependency tree. This page lists the direct runtime dependencies, explains how to generate a Software Bill of Materials (SBOM), and covers compliance requirements under the EU **Cyber Resilience Act (CRA)** and **NIS2 Directive**.
+Hortval is a Go binary with a small, auditable dependency tree. This page lists the third-party code inside the binaries, the SBOM and licence notices published with each release, and how to check them yourself. It also covers the EU **Cyber Resilience Act (CRA)** and **NIS2 Directive**.
 
 ## Direct Dependencies
 
-| Package | Purpose | License |
+| Module | Purpose | Licence |
 |---|---|---|
 | `github.com/miekg/dns` | DNS resolver for challenge validation | BSD-3-Clause |
-| `golang.org/x/crypto` | TLS, PKCS8, cryptographic primitives | BSD-3-Clause |
-| `golang.org/x/net` | HTTP/2, IDNA, DNS utilities | BSD-3-Clause |
-| `golang.org/x/sync` | Concurrency primitives | BSD-3-Clause |
-| `modernc.org/sqlite` | SQLite driver (pure Go, CGO-free) | MIT |
+| `golang.org/x/crypto` | cryptographic primitives beyond the standard library | BSD-3-Clause |
+| `golang.org/x/sync` | concurrency primitives | BSD-3-Clause |
+| `golang.org/x/sys` | Windows services, event log, access control | BSD-3-Clause |
+| `modernc.org/sqlite` | SQLite driver (pure Go, no CGO) | BSD-3-Clause |
 | `github.com/lib/pq` | PostgreSQL driver | MIT |
 | `github.com/microsoft/go-mssqldb` | SQL Server driver | BSD-3-Clause |
-| `gopkg.in/yaml.v3` | YAML configuration parser | MIT / Apache-2.0 |
-| `github.com/google/uuid` | UUID generation | BSD-3-Clause |
-| `github.com/shopspring/decimal` | Decimal arithmetic (SQL Server) | MIT |
-| `github.com/dustin/go-humanize` | Human-readable sizes in logs | MIT |
-| `github.com/mattn/go-isatty` | Terminal detection for log formatting | MIT |
+| `go.mozilla.org/pkcs7` | PKCS #7 responses from ADCS | MIT |
+| `github.com/google/uuid` | identifiers | BSD-3-Clause |
 
-All dependencies are **open source** with permissive licenses (MIT, BSD, Apache 2.0). No GPL or LGPL dependencies are included.
+These pull in a few more modules (`golang.org/x/net`, `golang.org/x/text`, the
+`modernc.org` runtime of the SQLite driver, and the helpers of the SQL Server
+driver). The binaries contain 19 third-party modules on Linux and 21 on Windows
+and macOS. None is under a copyleft licence: they are BSD-3-Clause, MIT or
+Apache-2.0. The configuration parser is Hortval's own.
 
-## Transitive Dependencies
+## How a dependency upgrade is reviewed
 
-The full transitive dependency graph is recorded in each module's `go.sum` file. To list all dependencies including transitive ones:
+A supply-chain attack enters a product through a dependency upgrade: a new
+version of a module, published by someone who took it over or compromised it.
+`go.sum` pins the versions already taken; it says nothing about a version taken
+for the first time. **Every dependency upgrade, direct or indirect, is
+therefore reviewed before it enters a release**, to make sure nothing malicious
+comes in with it:
+
+- **The code diff between the two versions is read**, not the release notes. A
+  diff too large to read in full is checked by its shape: which files change
+  beyond the expected generated ones, and the module's own `go.mod`.
+- **The publisher is checked**: where the module actually lives, and whether its
+  repository was transferred, archived or renamed since the previous version.
+- **The diff is searched for what malicious code needs**: network calls,
+  process execution or file access where there were none, `init()` functions
+  gaining side effects, `unsafe` or decoded constants, files hidden behind a
+  build constraint, new dependencies.
+- **No new supplier enters unreviewed**: the set of modules in the binary is
+  compared before and after, and a module that appears is reviewed like the
+  others.
+- **`govulncheck` runs before and after** the upgrade.
+
+The [changelog](../changelog/index.md) names the dependencies a release
+upgrades, under *Security*.
+
+## What each release publishes
+
+| File | Content |
+|---|---|
+| `<binary>.cdx.json` | the SBOM of that binary, CycloneDX JSON: every module it contains, with version and hash |
+| `THIRD-PARTY-NOTICES.txt` | the copyright notices and licence texts of the third-party modules and of the Go standard library, for the three binaries together |
+
+There is one SBOM per binary because the platforms do not contain the same
+modules. Each is read from the published binary itself, so it lists what
+ships — no more and no less. Both files are covered by `SHA256SUMS`: see
+[Verifying release binaries](verifying-binaries.md).
+
+## Checking a binary yourself
+
+The module list is embedded in the binary. With a Go toolchain installed:
 
 ```bash
-go list -m all
+go version -m hortval-vX.Y.Z-linux-amd64
 ```
 
-To check for known vulnerabilities:
+The same list as a CycloneDX SBOM, to compare with the published one:
 
 ```bash
-# Install govulncheck
+go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.9.0
+cyclonedx-gomod bin -json -output hortval.cdx.json hortval-vX.Y.Z-linux-amd64
+```
+
+Known vulnerabilities in the modules of that binary:
+
+```bash
 go install golang.org/x/vuln/cmd/govulncheck@latest
-
-# Run against the binary or source
-govulncheck ./...
+govulncheck -mode=binary hortval-vX.Y.Z-linux-amd64
 ```
 
-## Generating an SBOM
-
-### CycloneDX (recommended)
-
-[CycloneDX](https://cyclonedx.org) is the format required by most regulatory frameworks including CRA.
-
-```bash
-# Install cyclonedx-gomod
-go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest
-
-# Generate SBOM for the cmd module
-cd cmd
-cyclonedx-gomod app -output hortval-sbom.cdx.json -json
-```
-
-This produces a machine-readable SBOM listing all dependencies with version, hash, and license information.
-
-### SPDX
-
-```bash
-# Install syft
-curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
-
-# Generate SPDX SBOM from the binary
-syft hortval.exe -o spdx-json > hortval-sbom.spdx.json
-```
-
-### Go native
-
-```bash
-# Export dependency graph as JSON
-go list -m -json all > sbom-deps.json
-```
+`govulncheck` separates the vulnerabilities in code the binary calls from those
+in modules it contains but does not call.
 
 ## CRA & NIS2 Compliance
 
@@ -95,7 +107,7 @@ It requires software vendors to:
 - Document security properties of the software
 
 **Hortval approach:**
-- SBOM generated per release using `cyclonedx-gomod`
+- One SBOM per released binary, read from that binary, and the licence notices, published with every release
 - Dependencies scanned with `govulncheck`, in the test suite and in a daily drift report
 - Vulnerability reports accepted at **security@hortval.com**
 
@@ -103,23 +115,14 @@ It requires software vendors to:
 
 NIS2 applies to operators of essential and important entities. If your organization falls under NIS2, deploying Hortval for internal certificate automation contributes to:
 
-- **Supply chain security**: all dependencies are open source and auditable
+- **Supply chain security**: all dependencies are open source and auditable, and every upgrade is reviewed before release ([How a dependency upgrade is reviewed](#how-a-dependency-upgrade-is-reviewed))
 - **Incident response**: tamper-evident audit trail (signed JSONL, chained) records all certificate operations
 - **Patch management**: single binary deployment simplifies updates
 
-### Go Supply Chain Security
+### No runtime loading
 
-Go's module system provides strong supply chain security guarantees:
-
-- **Reproducible builds**: `go.sum` records cryptographic hashes of every dependency
-- **Module transparency log**: the Go checksum database (`sum.golang.org`) independently verifies module hashes
-- **No runtime package loading**: all dependencies are compiled into the binary — no dynamic loading, no plugin injection surface
-
-To verify the binary was built from unmodified sources:
-
-```bash
-go mod verify
-```
+All dependencies are compiled into the binary: there is no dynamic loading and
+no plugin mechanism.
 
 ## Minimal Footprint
 

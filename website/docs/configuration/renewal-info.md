@@ -5,7 +5,7 @@ title: Renewal Information (ARI)
 
 # ACME Renewal Information (RFC 9773)
 
-Hortval implements [ACME Renewal Information (ARI)](https://datatracker.ietf.org/doc/html/rfc9773), the standard mechanism that lets the server tell ACME clients **when** to renew. Compliant clients (recent certbot, acme.sh, lego, Caddy, Traefik) honour the suggested window instead of relying on their own renewal heuristics.
+Hortval implements [ACME Renewal Information (ARI)](https://datatracker.ietf.org/doc/html/rfc9773), the standard mechanism that lets the server tell ACME clients **when** to renew. A client that implements ARI renews inside the suggested window instead of using its own threshold. Caddy and acme.sh read it (Caddy's log shows `got renewal info`, acme.sh prints `Next renewal time picked from ARI window`). certbot 4.0 does not query it: it renews on its own threshold, and keeps working.
 
 ARI is **always enabled** and exposes one new endpoint:
 
@@ -13,7 +13,7 @@ ARI is **always enabled** and exposes one new endpoint:
 GET /acme/renewal-info/<certID>
 ```
 
-It is also advertised in the `/directory` response under the `renewalInfo` key. Clients discover the endpoint automatically.
+It is also advertised in the ACME directory (`https://<host>/acme/directory`) under the `renewalInfo` key. Clients discover the endpoint automatically.
 
 ## Why ARI Matters
 
@@ -52,7 +52,7 @@ start    = notBefore + lifetime × lifetime-fraction
 end      = min(start + window-width, notAfter)
 ```
 
-For a **revoked** certificate, the window collapses to `[now, now]`. Compliant clients renew immediately. This makes revocation an effective rollover mechanism — operators no longer need to coordinate manual reissuance after a key compromise or template change.
+For a **revoked** certificate, the window collapses to `[now, now]`: a client that reads ARI renews at its next check. A client that does not read it, such as certbot 4.0, keeps the revoked certificate until you renew it yourself (`certbot renew --force-renewal --cert-name <name>`).
 
 For a degenerate (zero-lifetime) certificate, the window is also `[now, now]`.
 
@@ -77,18 +77,11 @@ Both components use unpadded base64url. AKI is the Authority Key Identifier exte
 
 ### Example response
 
+For a 90-day certificate issued 2026-11-11 07:48:37 UTC, with the defaults (response header `retry-after: 21600`):
+
 ```json
-{
-  "suggestedWindow": {
-    "start": "2026-08-15T00:00:00Z",
-    "end":   "2026-08-17T00:00:00Z"
-  }
-}
+{"suggestedWindow":{"start":"2027-01-10T07:48:37Z","end":"2027-01-12T07:48:37Z"}}
 ```
-
-## Lookup Storage
-
-Each issued certificate is stored with its `aki` and `serial` (lowercase hex) in `acme_certificates`, with a composite index `(aki, serial)`. Lookup is O(log n).
 
 ## Compatibility Notes
 

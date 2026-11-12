@@ -48,6 +48,10 @@ strategy: round_robin
 
 Use this when you have multiple equivalent CAs and want to spread load.
 
+The strategy chooses among the authorities of **one** policy. Which policy an
+order uses is decided when the order is created: see
+[Which policy an order uses](./issuance-policies.md#which-policy-an-order-uses).
+
 ## Implicit Binding
 
 If `policy-bindings` is omitted entirely and the configuration has **exactly one issuance policy and one authority**, Hortval creates an implicit binding:

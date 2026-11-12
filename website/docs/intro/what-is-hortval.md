@@ -43,11 +43,11 @@ Your ADCS never changes. Your ACME clients don't know they're talking to an inte
 
 | Property | Detail |
 |---|---|
-| **100% on-premise** | No data leaves your network |
+| **100% on-premise** | Certificates, keys, names and ACME accounts never leave your network. The only outbound connection is the licence check, and offline mode removes it ([Outbound connections](../security/outbound-connections.md)) |
 | **Standard protocol** | RFC 8555 ACME + RFC 9773 ARI (read-only) — works with any ACME client. See [Standards & RFC support](../reference/standards-compliance.md) for the detailed conformance matrix. |
 | **ADCS-native** | Connects to ADCS in-process — no `certreq.exe` child process, no ADCS changes required (a `certreq.exe` connector remains available as a fallback) |
 | **Secure by default** | Conservative defaults: RSA 3072-bit minimum, strict algorithm allow-list |
-| **Hardened against ADCS attacks** | Certificate identity limited to validated DNS names — prevents ESC1–ESC13 by design |
+| **Hardened against ADCS attacks** | The request sent to your CA carries validated DNS names only — no UPN, `otherName`, email or arbitrary Subject. What the CA adds is set by your template: see [Hardening](../security/hardening.md) |
 | **Isolated networks** | Supports segmented environments (v2.0) |
 | **Auditable** | Full audit log of all certificate operations |
 

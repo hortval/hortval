@@ -5,13 +5,16 @@ title: Verifying release binaries
 
 # Verifying release binaries
 
-Every Hortval release ships three platform binaries (Linux amd64, macOS arm64, Windows amd64) and a `SHA256SUMS` file:
+Every Hortval release ships these files:
 
 | File | Purpose |
 |---|---|
-| `SHA256SUMS` | One SHA-256 hash per binary, one line each. |
+| `hortval-vX.Y.Z-linux-amd64`, `hortval-vX.Y.Z-darwin-arm64`, `hortval-vX.Y.Z-windows-amd64.exe` | the three platform binaries |
+| `<binary>.cdx.json`, one per binary | its SBOM, in CycloneDX JSON, read from that binary: the modules it actually contains — see [Dependencies & SBOM](dependencies.md) |
+| `THIRD-PARTY-NOTICES.txt` | the copyright notices and licence texts of the third-party code inside the binaries |
+| `SHA256SUMS` | one SHA-256 line for each of the seven files above |
 
-`SHA256SUMS` covers **integrity** — it lets you detect a corrupted download or a tampered binary if the `SHA256SUMS` file you used was the one published on the official release page.
+`SHA256SUMS` covers **integrity** — it lets you detect a corrupted download or a tampered file if the `SHA256SUMS` file you used was the one published on the official release page. It is computed after the Windows binary is signed, so it matches the signed file you download.
 
 ## Authenticity — Windows, from v0.9.5
 
@@ -165,21 +168,20 @@ than a detached signature nobody downloads.
 
 ## Verifying a downloaded release
 
-After downloading the three binaries and `SHA256SUMS` into the same directory:
+After downloading the release files and `SHA256SUMS` into the same directory:
 
 ```bash
 sha256sum -c SHA256SUMS
 ```
 
-Expected output:
+Each file present answers `OK`. If you downloaded only some of them, add
+`--ignore-missing` so the absent ones are not reported:
 
-```
-hortval-vX.Y.Z-linux-amd64: OK
-hortval-vX.Y.Z-darwin-arm64: OK
-hortval-vX.Y.Z-windows-amd64.exe: OK
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-If any line says `FAILED`, do not run the corresponding binary — re-download it from the official Releases page.
+If any line says `FAILED`, do not use that file — re-download it from the official Releases page.
 
 ### Windows users without sha256sum
 

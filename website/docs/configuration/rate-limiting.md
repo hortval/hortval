@@ -30,9 +30,9 @@ rate-limiting:
 
   order-creation:
     enabled: true
-    orders-per-account-per-hour: 20
-    order-burst: 5
-    san-budget-per-account-per-hour: 100
+    orders-per-account-per-hour: 100
+    order-burst: 20
+    san-budget-per-account-per-hour: 300
 
   duplicate-certificate:
     enabled: true
@@ -46,7 +46,7 @@ rate-limiting:
 
   pending-authorizations:
     enabled: true
-    max: 30
+    max: 300
 ```
 
 ## How It Works
@@ -61,6 +61,17 @@ Rate limits are enforced at six layers, in order:
 6. **Pending Authorizations** — DB-backed cap on in-flight authzs per account.
 
 When a limit is hit, the server replies with HTTP 429 (`urn:ietf:params:acme:error:rateLimited`) and a `Retry-After` header.
+
+An order that exceeds a per-account limit **on its own** — more names than
+`pending-authorizations.max` or `san-budget-per-account-per-hour` — gets
+`400 malformed` instead, since no wait would let it through:
+
+```
+this order has 301 names and this server accepts at most 300 per account (rate-limiting.pending-authorizations.max): split it into smaller orders
+```
+
+An issuance policy with a `max-san` cannot reach that case: see
+[Limits and the largest order](#limits-and-the-largest-order).
 
 ## Whitelist
 
@@ -98,10 +109,9 @@ Per-IP token bucket applied to every ACME endpoint that accepts a connection.
 | `burst` | `100` | Maximum tokens accumulated when idle |
 
 This is a **comfort ceiling**, sized so a legitimate client is never the one it
-stops. It now applies to every endpoint, including the polling a client does
-while it waits for validation — issuing a 3-name certificate costs at least 18
-requests, and considerably more when DNS propagation is slow. The defaults were
-`200`/`20` in earlier versions, when the limiter only saw the four entry points.
+stops. It applies to every endpoint, including the polling a client does while
+it waits for validation — issuing a 3-name certificate costs at least 18
+requests, and considerably more when DNS propagation is slow.
 
 Because it must stay generous, this bucket is not what stops abuse. That is the
 next one.
@@ -193,11 +203,56 @@ Per-account, with two **independent** quotas:
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | |
-| `orders-per-account-per-hour` | `20` | Order count quota — 1 token per order, regardless of size |
-| `order-burst` | `5` | Initial burst on the order count quota |
-| `san-budget-per-account-per-hour` | `100` | SAN budget — N tokens per N-SAN order |
+| `orders-per-account-per-hour` | `100` | Order count quota — 1 token per order, regardless of size |
+| `order-burst` | `20` | Initial burst on the order count quota |
+| `san-budget-per-account-per-hour` | `300` | SAN budget — N tokens per N-SAN order |
 
 The two quotas are independent: a multi-SAN order consumes more SAN budget but does not consume more burst on the order count. This lets a client issue a small number of large orders OR a larger number of small orders, but not both unboundedly.
+
+The defaults are sized for one account serving a whole fleet, such as
+cert-manager on a Kubernetes cluster: 100 orders an hour, and a name budget of
+three orders of 100 names, the largest a default issuance policy accepts.
+
+An order refused by the issuance policy consumes no token. An order handed back
+under [Order reuse](#order-reuse) consumes none either.
+
+## Limits and the largest order
+
+An issuance policy's `max-san` must fit the per-account limits that are
+enabled: `max-san` may not exceed `pending-authorizations.max` nor
+`order-creation.san-budget-per-account-per-hour`. Otherwise an order of that
+size would be refused every time. `hortval validate` refuses such a
+configuration, and so does the server at start:
+
+```
+issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
+```
+
+Raise the limit, or lower the policy's `max-san`. A limit set to
+`enabled: false` is not checked.
+
+## Order lifetime and order reuse
+
+An order and its authorizations live **24 hours**; this is not configurable.
+When the DNS record of a DNS-01 challenge is placed by hand, place it and let
+the client answer within those 24 hours, or start again with a new order and a
+new value.
+
+### Order reuse
+
+A `newOrder` identical to a pending order of the same account — same names,
+same issuance policy — receives that pending order instead of a new one, when:
+
+- it has at least one hour left, and
+- all its authorizations are still `pending`.
+
+The answer is the same as for a creation: `201`, with the order's URL. A
+reused order consumes no `order-creation` token, no name budget and no
+pending-authorization quota. A client that gives up before answering a
+challenge — certbot when port 80 is taken — therefore does not pile up a new
+pending order at each run. The audit trail records `order.reuse`.
+
+Authorizations are not shared between different orders.
 
 ## Duplicate Certificate
 
@@ -261,28 +316,24 @@ In-memory token bucket per `(account, hostname)`. Counts challenge failures (cha
 
 The window is short (1h) and the goal is to short-circuit live abuse, not to enforce a long-term quota. Tracking in memory avoids DB writes on the hot failure path; an in-memory miss after a restart costs at most one extra burst of failures before the counter rebuilds.
 
-### Implementation note
-
-The counter increment runs **outside the database transaction** that marks the challenge invalid (via a `PostCommit` hook on the job effect). This avoids extending the SQLite write-lock duration with non-DB work.
-
 ## Pending Authorizations
 
-Caps the number of **in-flight** pending authorizations per account. An "in-flight" authz is one whose row in `acme_authorizations` has `status='pending'` AND has not yet expired. Targets clients that create orders without ever finalizing them — abandoned orders accumulate authz rows and waste storage.
+Caps the number of **in-flight** authorizations per account: authorizations
+that are `pending` and not yet expired. Targets clients that create orders
+without ever finalizing them.
 
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | |
-| `max` | `30` | Maximum in-flight pending authzs per account |
+| `max` | `300` | Maximum in-flight pending authorizations per account |
 
-### Why 30 by default
+The default holds three orders of 100 names. It must be at least the largest
+`max-san` of your issuance policies (see
+[Limits and the largest order](#limits-and-the-largest-order)).
 
-The Hortval deployment model is typically **one machine = one ACME account**. A single host issuing certificates for its own domains rarely has more than 5–10 pending authzs at once. 30 is generous for legitimate workflows and tight enough to catch runaway loops.
-
-For multi-tenant deployments where one account fronts many machines, raise the cap explicitly.
-
-### Why expired authzs are excluded
-
-Hortval does not auto-purge expired authzs from the database (they remain visible for audit). Counting them would mean an account that abandons a few orders gets locked out **permanently**. The check uses `expires_at IS NULL OR expires_at > now()` to count only rows that are actually still in flight.
+Expired authorizations are not counted, and neither are those of an order that
+failed: an account that abandons orders frees its quota within 24 hours, the
+[order lifetime](#order-lifetime-and-order-reuse).
 
 ### Retry-After
 

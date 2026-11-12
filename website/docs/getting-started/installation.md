@@ -5,25 +5,19 @@ title: Installation
 
 # Installation
 
-Four commands, in this order. Each one is useless before the one above it, and
-none of them guesses what the previous should have said.
+On Windows, one command puts Hortval in place: `hortval install`, from an
+**elevated** console.
 
 | | Command | What it does |
 |---|---|---|
-| 1 | `hortval init` | asks a few questions and writes a configuration |
-| 2 | `hortval install -f <config>` | puts the binary, the configuration and the data tree in place, with their rights, and registers the Windows services |
-| 3 | `hortval cold-start init --plan=<plan>` | opens a 7-day evaluation window — or [install your licence](license.md) instead |
-| 4 | `hortval serve -f <config>` | starts the registered service and shows you its boot |
+| 1 | `hortval install` | asks the configuration questions, then installs: binary, configuration, data tree with its rights, the two Windows services, and the licence or cold-start window you chose. See [Quick start with the wizard](wizard.md) |
+| 2 | `hortval start` | starts the service and shows its boot |
 
-Step 2 is **Windows only**, and so is running Hortval as a service. Windows is
-the platform Hortval is deployed on; read [Linux and macOS](#linux-and-macos)
+Already have a configuration file? `hortval install -f <config>` installs it
+without asking; the licence then comes after (step 3 below).
+
+Registering the services is **Windows only**. Read [Linux and macOS](#linux-and-macos)
 before you plan anything there.
-
-:::tip In a hurry
-`hortval init` ends by printing these very commands, filled in with your own
-paths and plan. Paste them in order.
-:::
-
 
 ## Requirements
 
@@ -34,6 +28,7 @@ paths and plan. Paste them in order.
 | **certreq.exe** | Not required by the default native connector. Only needed if you select the `adcs-cli` connector (ships with Windows). |
 | **Network** | Hortval must be reachable by ACME clients (HTTPS, port 443 or custom) |
 | **Database** | SQLite (default, no setup), PostgreSQL, or SQL Server |
+| **Service account** | A gMSA or a dedicated domain account, with the rights listed in [What the service account needs](#what-the-service-account-needs) — on the template, on the CA, on this server |
 
 :::warning Deployment topology
 Hortval is supported as a **single-instance** deployment, or as **cold Active / Passive** with manual switchover (PostgreSQL or SQL Server required, no SQLite). Running two Hortval instances concurrently against the same database is **not supported** and produces silent failure modes (`badNonce` errors, drifting rate limits, etc.). See [Deployment topology](../administration/deployment-topology.md) before deploying.
@@ -53,99 +48,87 @@ Each release ships a `SHA256SUMS` file. Verify the integrity of the binary befor
 
 ### Where its files go
 
-Hortval keeps its runtime files — database, TLS cache, logs, identifiers — in a
-**data directory**. The defaults are `%ProgramData%\hortval` on Windows and
-`/var/lib/hortval` on Linux.
+On Windows, `hortval install` puts:
 
-**On Windows you do not create it.** `hortval install` creates the tree and sets
-its permissions, which is most of what the command is for: the service account
-needs write access to some of it and no access to the rest, and getting that by
-hand is where installations go wrong.
+- the binary in `%ProgramFiles%\Hortval`;
+- the configuration and the whole data tree — database, TLS cache, logs, audit
+  log — in `%ProgramData%\hortval`.
 
-On Linux, create it and give your service account write access:
+**You do not create them.** `install` creates the tree and sets its rights: the
+service account can write the data tree and not the binary directory. Once
+installed, `hortval <command>` without `-f` reads the same configuration as the
+service.
 
-```bash
-mkdir -p /var/lib/hortval
-```
-
-## Step 1 — Write a configuration
-
-```bash
-hortval init
-```
-
-The wizard asks for the public URL, the database, the DNS zones you will issue
-for, and your certificate authority — then writes a configuration and re-reads
-it to check the file it just produced is one the server accepts. On Windows it
-also asks which account the service will run under.
-
-It ends by printing the remaining commands, filled in with your own paths.
-
-Writing the YAML by hand instead: [Minimal configuration](minimal-configuration.md).
-
-## Step 2 — Put it in place
-
-Windows, from an **elevated** console:
+## Step 1 — Write a configuration and install
 
 ```powershell
-hortval install -f C:\hortval\config.yml
+.\hortval.exe install
+```
+
+The questions, and what was answered on a test machine, are on
+[Quick start with the wizard](wizard.md). `-o <path>` keeps a copy of the
+configuration they compose.
+
+To install a configuration you already have — written by `hortval init` on
+another machine, or by hand from [Minimal configuration](minimal-configuration.md):
+
+```powershell
+.\hortval.exe install -f C:\hortval\config.yml
 ```
 
 Details, flags and account kinds: [Windows service](#windows-service) below.
-There is no equivalent step on Linux or macOS — see
-[Linux and macOS](#linux-and-macos).
 
-## Step 3 — Activate
+## Step 2 — Licence
 
-The installation is in place and **not licensed yet**. A server with no licence
-starts, creates its database and this installation's key, and then stops.
-
-Two ways to go from there, and you only need one:
+If you chose the cold-start window or a licence in the questions, it is done.
+After `install -f`, do it now, as yourself, from the elevated console:
 
 ```powershell
-hortval cold-start init --plan=pro          # a 7-day evaluation window
-hortval license install /path/to/hortval.lic   # or the licence you already have
+& "C:\Program Files\Hortval\hortval.exe" cold-start init --plan=pro                  # a 7-day evaluation window
+& "C:\Program Files\Hortval\hortval.exe" license register --env prod <CRT-key>       # or register your key
 ```
 
-**No `-f`.** Once step 2 has run, these commands read the installed
-configuration — and on an installation that declares a service account they are
-carried out *by that account*, through the control service `install` registered.
-You type them as yourself, from an elevated console.
+**No `-f`**: these commands read the installed configuration, and on an
+installation that declares a service account they are carried out *by that
+account*, through the control service `install` registered. Choosing between
+them, and the `.lic` file: [License](license.md).
 
-That matters more than it looks: running them as yourself against the raw
-configuration would record **you** as the installation's expected identity, and
-the service would be refused when it starts.
+## Step 3 — Start it
 
-Choosing between the two, and registering a key online:
-[License](license.md).
+`install` does not start the service: it arms the start at boot. Start it now:
 
-## Step 4 — Start it, and see it work
-
-```bash
-hortval serve -f /path/to/config.yml
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" start
 ```
 
-On an installation that declares a service account, this does not run the server
-in your console: it **starts the registered service and shows you its boot**,
-line by line, and `Ctrl+C` stops it. So you see a refusal — a missing licence, a
-template that will not enrol — where you typed the command, instead of going to
-look for it in the event log.
+`start` follows the boot in your console and ends with `hortval is running.`
+A refusal at boot — a missing licence, a template that will not enroll — is
+printed there.
 
-The boot is armed, so a reboot would also bring it up. Typing this is how you
-watch the first one.
+Then check what the machine allows, for you and for the service account (see
+[diag](../administration/diag.md); [Start, stop, status](../administration/start-stop-status.md)
+covers the day-to-day commands):
 
-Then check the machine agrees — it reports both what you can do and what the
-service account can:
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" diag
+```
 
-```bash
-hortval diag
+```
+diag          : you, the operator — `hortval diag remote` asks the service account
+...
+All 6 checks pass, for LAB\t0core-adm (S-1-5-21-...-1108).
+
+diag          : the SERVICE account, through the control service
+...
+All 9 checks pass, for LAB\gmsa-t0core$ (S-1-5-21-...-1106).
+What each check did:  hortval diag --detail
 ```
 
 Finally, issue something: [First certificate](first-certificate.md).
 
 ## Reference — deploying as a service
 
-What step 2 does, in detail, and what to do instead on Linux. In production the
+What `install` does, in detail, and what to do instead on Linux. In production the
 binary must not run from an interactive shell: it has to restart with the host,
 survive operator sessions, and log to a managed sink.
 
@@ -154,19 +137,10 @@ survive operator sessions, and log to a managed sink.
 Hortval runs under a **dedicated service account**, and `hortval install`
 registers it for you.
 
-:::info Native service support ships in v0.9.6
-**v0.9.5 cannot be started by the Service Control Manager**: it does not
-implement the SCM handshake, so a service created with `sc.exe` fails with
-**error 1053** and is killed after about thirty seconds, leaving the shutdown
-drain unfinished and `db.sqlite-wal` / `db.sqlite-shm` files behind. On that
-release, run `hortval serve -f <config>` in a console or under a wrapper.
-
-**From v0.9.6 the procedure below is the real one.** Hortval answers the SCM,
-reports its startup progress, drains on stop, and asks for the longer
-preshutdown window so a machine restart does not cut it short. Startup messages
-go to the Windows event log — including the framed refusal banners — so there is
-no stderr to capture any more.
-:::
+Hortval answers the Service Control Manager, reports its startup progress,
+drains on stop, and asks for the longer preshutdown window so a machine restart
+does not cut it short. Startup messages, refusals included, go to the Windows
+event log.
 
 :::caution Do not run the service as LocalSystem — it will not even start
 `sc.exe create` without `obj=` gives you LocalSystem, the highest local
@@ -207,20 +181,25 @@ service*, sets the recovery actions, asks for the longer preshutdown window and
 **arms the boot** so the host brings the service up by itself. Each step is
 reported as it runs.
 
-It does **not** start the service now — that is step 4.
+It does **not** start the service — that is `hortval start`.
 
-`-f` is required and never searched for: the search would read the service
-account's own profile, so the same command would mean two different things
-depending on who typed it.
+With `-f`, the file is never searched for: name it. Without `-f`, `install` asks
+the questions itself; it needs a console to answer them, and refuses redirected
+input.
 
 **Safe to run again.** Every step checks what is already in place, so a run that
 stopped halfway is finished by repeating the same command.
 
+The main flags (`hortval install -h` lists them all):
+
 | Flag | What it does |
 |---|---|
-| `--data-dir <d>` | where the data tree goes, instead of the default under `%ProgramData%` |
-| `--install-dir <d>` | where the binary goes |
-| `--no-start` | register without arming the boot, so a reboot will not bring the service up |
+| `-f <config>` | the configuration to install; without it the questions are asked |
+| `-o <path>` | without `-f`: where to write the configuration the questions compose, and keep it |
+| `--data-dir <d>` | where the configuration and the data tree go (default `%ProgramData%\hortval`) |
+| `--install-dir <d>` | where the binary goes (default `%ProgramFiles%\Hortval`) |
+| `--no-start` | register without starting, and leave the service on demand, so a reboot does not bring it up. Run `install` again without it when ready |
+| `--force` | replace an installed configuration that differs from the one passed |
 | `--skip <steps>` | leave a step to you; it is still reported. `hortval install -h` lists the names |
 | `--password-stdin` | read the account password from a pipe, for an unattended install |
 
@@ -250,58 +229,48 @@ process list nor your shell history.
 | Code | Meaning |
 |---|---|
 | `0` | installed, and the environment answered for it |
-| `1` | refused before acting, or a step failed and the machine is intact where it stopped — run it again to finish |
-| `2` | malformed command, or the configuration is invalid; nothing was touched |
-| `5` | installed, and the **environment** refuses: an enrollment right, an unreachable database, a firewall. The boot is deliberately **not** armed — fix what is reported and run it again |
+| `1` | refused before acting — nothing was touched |
+| `2` | bad invocation, or the configuration is invalid — nothing was touched |
+| `4` | a step acted and a later one stopped: what is in place stays, and running it again finishes it. The console lists what was done before the stop |
+| `5` | installed, and the **environment** refuses: an enrollment right on the template, an unreachable database, a firewall. The boot is **not** armed — fix what is reported and run it again |
 
-#### Creating the service by hand instead
+#### What the service account needs
 
-If your change process forbids an installer, create it yourself — the trailing
-`$` and the empty password are how a gMSA is declared:
+Give Hortval an account of its own — a gMSA, or a domain account dedicated to
+it with its password in your secret store. It needs the following, and nothing
+beyond:
 
-```powershell
-sc.exe create Hortval `
-  binPath= "C:\hortval\hortval.exe serve -f C:\hortval\config.yml" `
-  obj= "EXAMPLE\hortval$" password= "" start= auto
-sc.exe description Hortval "ACME server for internal ADCS"
+| Right | Where | Who sets it |
+|---|---|---|
+| Retrieve the gMSA password (gMSA only) | Active Directory: this host in `PrincipalsAllowedToRetrieveManagedPassword`, then `Install-ADServiceAccount` on the host (above) | you |
+| **Log on as a service** (`SeServiceLogonRight`) | this server | `hortval install`. A Group Policy that assigns this right replaces the local list: include the account there |
+| Write to the data tree, no access to the binary directory | this server | `hortval install` |
+| *Read* and *Enroll* on the certificate template | the template, in `certtmpl.msc` → Security | you — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
+| *Request Certificates* on the CA | the CA, in `certsrv.msc` → Properties → Security | you |
+| *Issue and Manage Certificates* on the CA — only to propagate revocations. *Manage CA* is not needed | the CA | you, or set `disable-ca-revocation: true` on the authority. Without it, an ACME revocation succeeds for the client but not at the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
+| Network access to the CA host | your network | you |
+| Access to the database, when it is not SQLite on this host | your database server | you — see [Database](../configuration/database.md) |
+| (`adcs-cli` connector only) Read and execute on `certreq.exe` and `certutil.exe` | this server | already granted by Windows by default |
 
-# Give the drain a window that survives a machine restart. Without this,
-# Windows allows a service ten seconds by default — shorter than the drain
-# Hortval is configured for, and a restart then cuts it, silently.
-hortval service preshutdown --name Hortval --timeout 120s
+`install` checks these **as the service account** once its steps are done. A
+missing one returns `5`, names it, and leaves the boot unarmed:
 
-sc.exe start Hortval
+```
+  HORTVAL — THIS INSTALLATION WILL NOT WORK YET
+...
+    adcs-template: ca1: LAB\gmsa-t0core$
+      (S-1-5-21-...-1106) is DENIED
+      enrollment on template "HV-v4cng-ec256-deny-l2": the template
+      DENIES Enroll to S-1-5-21-...-1115,
+      which this account holds — and a deny takes precedence over any
+      grant (run `hortval adcs check` for the detail and the fix)
 ```
 
-You then own the data directory's permissions and the rights below, which
-`hortval install` would have set for you.
+Fix it, then run `install` again, or check at any time with
+[`hortval diag`](../administration/diag.md).
 
-:::note `sc` is not `sc.exe` in PowerShell
-`sc` is an alias for `Set-Content`. Type `sc.exe`, and keep the space after
-`binPath=` and `start=` — that spacing is `sc.exe` syntax, not a typo.
-:::
-
-Under a service the configuration must be **named**: `-f` is mandatory, and
-Hortval refuses to start without it. The directories searched when it is absent
-do not mean the same thing under the service account as they do in your session.
-
-Where gMSA is not available, use an ordinary domain account dedicated to
-Hortval, with its password held in your secret store.
-
-That account needs the following, and nothing beyond. `hortval install` sets
-the first two for you; the rest is yours, because it lives in Active Directory
-and on your network:
-
-- **Log on as a service** (`SeServiceLogonRight`) — the service will not start without it *(set by `hortval install`)*
-- Write access to the work directory *(set by `hortval install`)*
-- Enroll permission on the ADCS certificate template
-- Network access to the ADCS host
-- Read access to the database, when it is not SQLite on this host
-- (only with the `adcs-cli` connector) Read and execute on `certreq.exe` and `certutil.exe` in the Windows system directory
-
-Reusing an existing administrative account defeats the point: enrollment on one
-template is the only right Hortval needs on your PKI, and whatever else the
-account carries is available to anything that reaches the service.
+Do not reuse an administrative account: whatever else it carries is available
+to anything that reaches the service.
 
 ### Linux and macOS
 
@@ -330,10 +299,22 @@ sudo -u hortval hortval install -f /etc/hortval/config.yml --data-dir /var/lib/h
 ```
 
 Hortval never changes the owner of a file it creates, on any platform. On Linux
-that means the data directory, the node marker and the audit log belong to
-whoever ran the command, and nothing else can open them. Install as root and then
-start a unit under `User=hortval`, and the server refuses to boot — on the node
-marker it cannot read. Install as the account, and the question never comes up.
+that means the data directory and everything in it — the installed
+configuration, the node marker, the audit log — belong to whoever ran the
+command, readable by nobody else. Install as root and then run the server as
+`hortval`, and it stops at once:
+
+```
+"level":"ERROR","msg":"Failed to load configuration:","err":"open /var/lib/hortval/config.yml: permission denied"
+```
+
+Install as the account, and the question never comes up. Once installed, the
+configuration to name is the installed copy, `/var/lib/hortval/config.yml`:
+
+```bash
+sudo -u hortval hortval cold-start init --plan=free -f /var/lib/hortval/config.yml
+sudo -u hortval hortval serve -f /var/lib/hortval/config.yml
+```
 The unit itself is yours; we do not ship one, because we do not test one.
 
 ### After deployment

@@ -211,10 +211,13 @@ Clients that create orders but never finalize them leave behind pending `acme_au
 
 | Property | Default | Configurable |
 |---|---|---|
-| Max in-flight | 30 | `rate-limiting.pending-authorizations.max` |
+| Max in-flight | 300 | `rate-limiting.pending-authorizations.max` |
 | Disable | — | `rate-limiting.pending-authorizations.enabled: false` |
 
-The default of 30 is calibrated for the typical "one machine = one ACME account" model where a real client rarely has more than 5–10 pending authzs at once. Expired authzs are excluded from the count so abandoned orders don't lock the account out forever.
+The default holds three orders of 100 names, so one account can serve a whole
+fleet. Expired authorizations and those of a failed order are not counted, and
+an identical `newOrder` receives the pending order instead of a new one: an
+account that abandons or retries orders does not lock itself out.
 
 See [Rate Limiting](../configuration/rate-limiting#pending-authorizations).
 

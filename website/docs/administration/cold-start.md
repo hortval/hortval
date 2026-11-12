@@ -168,20 +168,26 @@ the install operation — there is no separate clean-up command.
 
 ## Audit events
 
+`cold-start init`, `extend` and `switch` write nothing to the audit trail: only
+the running server writes it, and it records the **window itself**. While it
+runs, it reads the window once a minute and writes a `cold_start.change` line
+when the window has changed, whatever changed it. At each start, it writes the
+state in force in `license.boot`, and a `cold_start.change` with
+`reason=observed_at_boot` for a change made while it was stopped.
+
 | Event | When | Decision | Key details |
 |---|---|---|---|
-| `cold_start.init` | An operator ran `cold-start init --plan=<plan>`. One event per successful initialisation. | `allow` (`reason=operator_init`) | `plan`, `expires_at`, `installation_key` |
-| `cold_start.init_rejected` | `cold-start init` was refused because the configuration does not fit the chosen plan. | `deny` (`reason=config_mismatch`) | `plan`, `driver`, `configured_cas`, `reasons` |
-| `cold_start.switch` | An operator ran `cold-start switch --plan=<plan>`. One event per successful switch. The window deadline is unchanged. | `allow` (`reason=operator_switch`) | `from_plan`, `to_plan`, `expires_at` |
-| `cold_start.switch_rejected` | `cold-start switch` was refused. The `reason` field tells you which precondition failed. | `deny` (`reason=license_installed` \| `not_initialised` \| `same_plan` \| `unknown_plan` \| `config_mismatch`) | `plan`, plus on `config_mismatch`: `driver`, `configured_cas`, `reasons` |
-| `cold_start.extend` | An operator ran `cold-start extend --confirm`. | `allow` (`reason=operator_extend`) | `plan`, `anchor`, `cap_at`, `expires_at` |
+| `cold_start.change` | The window was opened, extended, switched to another plan, or cleared by a licence. | `allow`, or `cleared` when the window is gone | `from_plan`, `from_expires_at`, `to_plan`, `to_expires_at` |
+| `license.boot` | The server started and serves; in cold start, `mode=cold_start`. | `allow` | `mode`, `plan`, `window_expires_at` |
+
+A refused `cold-start` command prints its refusal and changes nothing.
 
 Runtime refusals (`license.deny`, `license.boot_refused`, …) use the same
 event names whether the binary is in cold-start or running against a real
 license. See [License enforcement / Audit events](license-enforcement.md#audit-events).
 
-The audit log is tamper-evident. Use `hortval audit verify` to validate
-the chain end-to-end (see [Audit log](audit.md)).
+The audit trail is tamper-evident. Use `hortval audit verify` to validate
+the chain end-to-end (see [Audit trail](audit.md)).
 
 ## Example session
 

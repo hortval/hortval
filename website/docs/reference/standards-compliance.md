@@ -16,6 +16,7 @@ Hortval implements the IETF ACME family of standards. This page documents which 
 | Account create / contact update / key change / deactivate | §7.3 | ✅ |
 | `newOrder` and order state machine | §7.4 | ✅ |
 | Authorization + challenge dispatch (HTTP-01, DNS-01, TLS-ALPN-01) | §7.5, §8 | ✅ |
+| Authorization deactivation (`{"status":"deactivated"}` on a `pending` or `valid` authorization) | §7.5.2 | ✅ its order, if `pending` or `ready`, goes `invalid`; refused with `400 malformed` while the order is `processing`. A deactivated authorization never serves an issuance |
 | `finalize` + CSR validation | §7.4 | ✅ |
 | `revoke-cert` signed with the account key (`kid`) or the certificate key (`jwk`) | §7.6 | ✅ (propagates to the ADCS CA — see notes) |
 | Wildcard issuance (`*.zone`, mixed `zone + *.zone` in one order) | §7.1.4, §8.4 | ✅ |

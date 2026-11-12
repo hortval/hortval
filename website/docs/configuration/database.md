@@ -198,7 +198,7 @@ database's side. For two separate installations, give each one a schema:
 # PostgreSQL: the default search path sends everyone to `public`
 database:
   driver: postgres
-  dsn: "postgres://hortval:secret@db01:5432/shared?options=-csearch_path%3Dhortval"
+  dsn: "postgres://hortval:secret@db01:5432/shared?search_path=hortval"
 ```
 
 On SQL Server the schema comes from the database user, not the connection

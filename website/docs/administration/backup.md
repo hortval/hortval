@@ -18,6 +18,7 @@ and SQL Server users should follow their standard DBA tooling — see the
 | `<workdir>/server-certificate-cache/` | TLS bundles for the ACME endpoint | File copy |
 | `<workdir>/fakepki/` | Fake PKI CA + key (only if running the fake authority) | File copy |
 | `<workdir>/server_id` | **This node&#39;s identity.** One small file. Restore it, or the first start refuses and asks you to run `hortval node join`. | File copy |
+| `<state-dir>/` | **What the installation records about itself**: `identity.json` (the installation it belongs to, the account it runs as, the machine it was set up on) and `version_history`. By default `<configdir>/state`. Without `identity.json`, a start on a database that holds an installation refuses and asks for `hortval node join`. | Directory copy |
 | `<audit.dir>/` | The audit trail (when enabled): every segment **and** `last.audit.json`. A directory, not a file, and by default outside the workdir — `<configdir>/audit`. | Directory copy |
 | `config.yml` | Server configuration | File copy |
 | Let&#39;s Encrypt cache | `tls-certificate-manager.lets-encrypt.cache-dir`, may be outside workdir | File copy if configured |
@@ -51,12 +52,6 @@ The command:
    produces the backup, and exits with code `7` — *produced, and suspect*. The
    file exists and may still be the best available, so treat it neither as a
    clean backup nor as none.
-
-   :::warning Changed in 0.9.6
-   This was code `2` in earlier releases, which a script could not tell apart
-   from a malformed command line. `hortval backup create -h` lists every code
-   this command returns.
-   :::
 5. Refuses if `--output` already exists — a file, or a symbolic link, which
    counts as something being there:
 
@@ -93,6 +88,15 @@ owns the installation. `--output` must therefore be a path **that account** can
 write — a share or a drive reachable only by your own session produces a refusal
 that looks like a permission bug.
 :::
+
+| Exit | Meaning |
+|---|---|
+| `0` | the backup was produced, and its integrity check passed |
+| `1` | nothing was produced: the configuration could not be read, the destination could not be written, or the check failed without `--allow-incomplete` |
+| `2` | bad invocation |
+| `7` | produced, and suspect: the check failed and `--allow-incomplete` was given |
+| `69` | the command did not run: handing it to the control service failed (Windows) |
+| `72` | this binary is not the one the control service runs: use the installed binary (Windows) |
 
 ### Choosing `--check`
 
@@ -162,15 +166,16 @@ timestamp in the name is the usual way.
 2. xcopy C:\ProgramData\hortval\workdir\server-certificate-cache D:\backups\server-certificate-cache /E /I /Y
 3. xcopy C:\ProgramData\hortval\workdir\fakepki D:\backups\fakepki /E /I /Y
 4. copy  C:\ProgramData\hortval\workdir\server_id D:\backups\server_id
-5. xcopy C:\ProgramData\hortval\audit D:\backups\audit /E /I /Y
-6. copy  C:\ProgramData\hortval\config.yml D:\backups\config.yml
-7. hortval.exe backup verify --input D:\backups\db-%DATE%.sqlite --schema
+5. xcopy C:\ProgramData\hortval\state D:\backups\state /E /I /Y
+6. xcopy C:\ProgramData\hortval\audit D:\backups\audit /E /I /Y
+7. copy  C:\ProgramData\hortval\config.yml D:\backups\config.yml
+8. hortval.exe backup verify --input D:\backups\db-%DATE%.sqlite --schema
 ```
 
-Step 7 is what certifies the file that was just written, and it is the step to
+Step 8 is what certifies the file that was just written, and it is the step to
 make your task fail on: a non-zero exit there means the copy is not usable,
 whatever the export said. Step 3 is conditional — skip it if you are not using
-the fake PKI. Step 5 is
+the fake PKI. Step 6 is
 conditional on the audit trail being enabled, and it is an `xcopy`: the trail is
 a directory of segments plus `last.audit.json`, and a copy without that record
 is incomplete. If your Let&#39;s Encrypt cache sits outside the workdir, copy it
@@ -178,11 +183,13 @@ too.
 
 ## Restore (manual procedure)
 
-There is no `restore` subcommand in v1: the procedure is a few file moves.
+There is no `restore` command: the procedure is a few file moves, on the
+machine the backup was taken on — `identity.json` records that machine, and a
+start elsewhere refuses.
 
-1. Stop the service: `hortval stop -f <config>`. It watches the service drain
-   until it is down, and run on an installation already down it says so rather
-   than failing.
+1. Stop the service: `& "C:\Program Files\Hortval\hortval.exe" stop`. It
+   watches the service drain until it is down; on a service already stopped it
+   returns `70` and does nothing.
 2. Move the failed database aside — with the default settings, the three files
    `db.sqlite`, `db.sqlite-wal` and `db.sqlite-shm` in `<workdir>\db.sqlite\`.
    Do **not** delete them yet.
@@ -190,12 +197,13 @@ There is no `restore` subcommand in v1: the procedure is a few file moves.
    (`db.sqlite` by default).
 4. **Delete any stale `-wal` and `-shm` files** at the destination — those from
    the failed instance are no longer consistent with the restored database.
-5. Restore `server-certificate-cache/`, `server_id` and (if applicable)
-   `fakepki/` from the backup. Without `server_id` the first start refuses:
-   the node is no longer attached to the installation its database names, and
-   the message asks for `hortval node join`.
+5. Restore `server-certificate-cache/`, `server_id`, the state directory and
+   (if applicable) `fakepki/` from the backup. Without `server_id` or
+   `identity.json` the first start refuses: the node is no longer attached to
+   the installation its database names, and the message asks for
+   `hortval node join`.
 6. Restore the audit directory, with every segment and `last.audit.json`.
-7. Start the service.
+7. Start the service: `& "C:\Program Files\Hortval\hortval.exe" start`.
 8. Read the startup log to confirm the license, the schema and the first
    request.
 9. `hortval audit verify -f <config>` to check the trail end to end, including
@@ -218,11 +226,25 @@ checks what is already in place, so repeating it puts the rights back without
 touching anything that is already correct.
 
 ```powershell
-hortval install -f C:\hortval\config.yml
+& "C:\Program Files\Hortval\hortval.exe" install -f C:\ProgramData\hortval\config.yml
 ```
 
-The same applies after changing the account the service runs under: the new
-account owns nothing yet, and the files still carry the old one's rights.
+### Changing the account the service runs under
+
+The new account owns nothing yet, and the files still carry the old one's
+rights. Declare the new account in `service.account` of the installed
+configuration, `C:\ProgramData\hortval\config.yml`, then, in an elevated console:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" install -f C:\ProgramData\hortval\config.yml --override-service-account
+```
+
+`--override-service-account` re-points the installation at the account the
+configuration declares, and writes again the rights of every configured
+directory and of the files they hold. Without it, `install` refuses an
+installation that records another account. The new account needs the same
+rights on the template and the CA as the old one: see
+[Installation → What the service account needs](../getting-started/installation.md#what-the-service-account-needs).
 
 ## 3-2-1-1 baseline
 

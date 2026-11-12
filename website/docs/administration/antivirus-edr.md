@@ -200,15 +200,18 @@ Symptoms to look for:
 
 To diagnose:
 
-1. Pull the EDR's quarantine / detection log for the host and filter on
+1. Run [`hortval diag`](diag.md). Its `adcs-template` line, for the service
+   account, tells whether the CA and the template answer that account at all.
+2. Pull the EDR's quarantine / detection log for the host and filter on
    `hortval.exe` and `certreq.exe`. The detection name and the rule ID
    tell your security team which heuristic fired.
-2. Add the [recommended exclusions](#recommended-exclusions) and restart
+3. Add the [recommended exclusions](#recommended-exclusions) and restart
    Hortval.
-3. If detections continue, capture a Hortval stderr trace
-   (`APP_LOG_LEVEL=debug`) covering one failed order and share it with your
-   EDR vendor along with the rule ID — that is enough for them to issue an
-   exception or a tuned signature.
+4. If detections continue, set `logs.level: debug` in the configuration (see
+   [Logging](logging.md)), restart, reproduce one failed order, and share
+   that log with your EDR vendor along with the rule ID — that is enough for
+   them to issue an exception or a tuned signature. Set the level back
+   afterwards.
 
 ## Linux
 

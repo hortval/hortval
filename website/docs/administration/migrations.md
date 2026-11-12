@@ -124,23 +124,27 @@ support described above starts with 1.0.0.
 ## `hortval migrate`
 
 ```bash
-hortval migrate [-f <config>] [--confirm] [--sql]
+hortval migrate [-f <config>] [--confirm] [--sql [-o <file>]]
 ```
 
 | Flag | Effect |
 |---|---|
 | `--confirm` | Acknowledges a backup. Required only for a breaking migration. |
-| `--sql` | Writes the SQL to standard output and applies **nothing**. |
+| `--sql` | Writes the SQL to standard output and applies **nothing**. Implied by `database.noddl`. |
+| `-o <file>` | With `--sql`: writes the SQL to this file instead (UTF-8; refuses to overwrite an existing file). |
 
 | Exit | Meaning |
 |---|---|
 | `0` | Applied, or nothing to do |
-| `1` | Failed — the schema may be partially migrated |
+| `1` | Refused before anything was applied — the schema is untouched |
 | `2` | Bad invocation |
 | `3` | Refused: a breaking migration is pending and `--confirm` was not given |
+| `4` | Stopped partway — what was applied stays; fix the cause and run it again |
+| `69` | (Windows) the command did not run: handing it to the control service failed |
+| `72` | (Windows) this binary is not the one the control service runs: run the binary the service was registered with, or install again |
 
 Exit `3` is distinct so a deployment script can tell a failure from a missing
-confirmation.
+confirmation, and `4` from `1` tells whether anything was applied.
 
 Each migration runs in its own transaction: an interrupted run leaves a coherent
 prefix and re-running resumes where it stopped.
@@ -202,7 +206,7 @@ from the database's side. For two separate installations, give each one a schema
 # PostgreSQL — the default search path sends every installation to `public`
 database:
   driver: postgres
-  dsn: "postgres://hortval:secret@db01:5432/shared?options=-csearch_path%3Dhortval"
+  dsn: "postgres://hortval:secret@db01:5432/shared?search_path=hortval"
 ```
 
 On SQL Server the schema comes from the database user, not the connection string:

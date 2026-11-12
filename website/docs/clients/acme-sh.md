@@ -7,76 +7,62 @@ title: acme.sh
 
 [acme.sh](https://github.com/acmesh-official/acme.sh) is a pure shell client — useful when Python (certbot) or Go (lego) aren't available, or simply when minimum runtime footprint matters. This page covers the acme.sh-specific bits; for the general onboarding flow and trust-store setup see [First Certificate](../getting-started/first-certificate.md).
 
-:::info Documented for acme.sh **3.x** (tested with the latest `neilpang/acme.sh:latest` Docker image)
-acme.sh's CLI has been stable for years — `--issue` / `--renew` / `--revoke` and their flags work identically across 2.x and 3.x. If you are on an older version and a flag is missing, upgrade is the recommended path.
+:::info Documented for acme.sh **3.x** (tested with 3.1.7)
+Installed on Debian 13 with `socat` (for `--standalone`) and its own installer:
+
+```bash
+apt-get install -y socat cron
+curl https://get.acme.sh | sh -s email=ops@corp.internal
+```
+
+The installer adds its own cron entry; there is nothing else to schedule.
 :::
 
 ## What changes vs certbot
 
-- **Key type**: acme.sh generates **RSA 2048** by default. This is **refused** by Hortval under the default `signature.min-rsa-bits: 3072` policy — always pass `--keylength` explicitly:
-  - `--keylength 3072` or `4096` for RSA
-  - `--keylength ec-256` or `ec-384` for ECDSA
-  - See [FAQ → RSA-only templates](../reference/faq.md#rsa-only-templates).
-- **CSR EKU — read this carefully**: acme.sh's built-in OpenSSL template declares **both `serverAuth` and `clientAuth`** in the CSR's Extended Key Usage, regardless of intended purpose. By default Hortval rejects this combination, returning `badCSR: EKU 1.3.6.1.5.5.7.3.2 in CSR not allowed by policy`.
-
-  Two paths to make it work:
-
-  1. **Strict (preferred from June 2026)**: drop `clientAuth` from acme.sh's CSR template. The CA/B Forum baseline forbids the `serverAuth + clientAuth` combination on publicly-trusted server certificates from June 2026 onwards — production deployments should align even when fronted by an internal ADCS. The cleanest way is to maintain a private fork of `acme.sh` or to override its OpenSSL config file (`~/.acme.sh/openssl.cnf` if you use `--certhome`).
-  2. **Pragmatic (existing fleet)**: add `clientAuth` to the policy's `csr.allowed-extra-eku` on the Hortval side. See [Configuration → Issuance policies → EKU](../configuration/issuance-policies.md). This unblocks acme.sh as-is; plan a migration before June 2026.
-
-  :::note Still true — verified 2026-08-21
-  Measured on a CSR produced by `neilpang/acme.sh:latest` in our ADCS lab. The
-  request carries the extension verbatim:
+- **CSR EKU — pass `--extended-key-usage serverAuth`**: by default acme.sh asks for `serverAuth,clientAuth`, and the default issuance policy refuses `clientAuth`:
 
   ```
-  2.5.29.37 = 30 14 06 08 2b 06 01 05 05 07 03 01 06 08 2b 06 01 05 05 07 03 02
-              └ SEQUENCE ─ 1.3.6.1.5.5.7.3.1 (serverAuth) ─ …3.2 (clientAuth)
+  {"detail":"EKU 1.3.6.1.5.5.7.3.2 in CSR not allowed by policy \"default\" (add it to csr.allowed-extra-eku to permit)","status":400,"type":"urn:ietf:params:acme:error:badCSR"}
   ```
 
-  Worth re-checking when you upgrade acme.sh: the day its template drops
-  `clientAuth`, `allowed-extra-eku` becomes dead configuration you can remove —
-  and nothing will tell you, because a CSR asking for *less* than the policy
-  allows is accepted in silence.
+  With `--extended-key-usage serverAuth` the certificate is issued with the EKU of your ADCS template. acme.sh records the flag in the certificate's configuration (`Le_ExtKeyUse='serverAuth'`), so renewals keep it.
 
-  **It asks, it does not receive, and it does not mind.** On the same run, the
-  issued certificate came back with `Server Authentication` only, marked
-  `Origin=Policy` — the ADCS template built the EKU and ignored the request.
-  acme.sh completed normally. So allowing `clientAuth` here decides whether
-  *Hortval* accepts the request, not what the certificate contains. See
-  [Issuance policies → clientAuth and the CA/B Forum baseline](../configuration/issuance-policies.md#note-on-clientauth-and-the-cab-forum-baseline).
-  :::
+  The other way is to accept `clientAuth` in the policy (`csr.allowed-extra-eku`, see [Issuance policies](../configuration/issuance-policies.md)). With an ADCS template that builds the EKU itself, the certificate carries only the template's EKU either way.
 
-- **Trust store**: acme.sh uses curl under the hood. Point both `--ca-bundle` and the `CA_BUNDLE` / `CURL_CA_BUNDLE` env vars at your OS bundle:
+- **Key type**: acme.sh 3.x generates an **ECDSA P-256** key by default and stores the certificate under `~/.acme.sh/<name>_ecc/`. `--keylength 2048` is refused under the default `signature.min-rsa-bits: 3072`:
 
-```bash
-# Debian / Ubuntu
-export CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-# RHEL / CentOS / Rocky
-export CA_BUNDLE=/etc/pki/tls/certs/ca-bundle.crt
-export CURL_CA_BUNDLE=/etc/pki/tls/certs/ca-bundle.crt
-```
+  ```
+  {"detail":"RSA key too small: 2048 bits (min 3072)","status":400,"type":"urn:ietf:params:acme:error:badCSR"}
+  ```
 
-`--ca-bundle` is for the ACME server's TLS cert; `CURL_CA_BUNDLE` covers the underlying curl invocations acme.sh uses for some HTTP calls. Setting both is belt-and-braces.
+  Against an RSA template, pass `--keylength 3072` (or `4096`); the certificate then goes under `~/.acme.sh/<name>/`, and `--renew` / `--revoke` take no `--ecc`. See [FAQ → RSA-only templates](../reference/faq.md#rsa-only-templates).
 
-- **Built-in scheduler**: acme.sh installs its own daily cron entry via `--install-cronjob`, no systemd timer to write.
+- **Trust store**: acme.sh calls curl, which reads the OS trust store. With your root CA there, nothing more is needed. Otherwise pass `--ca-bundle <file>` with a PEM file that holds it.
 
 ## HTTP-01 (standalone)
 
 ```bash
 acme.sh --issue \
   --server https://acme.corp.internal/acme/directory \
-  --ca-bundle /etc/ssl/certs/ca-certificates.crt \
   --standalone \
-  --keylength 3072 \
+  --extended-key-usage serverAuth \
   -d app.corp.internal
 ```
 
-Cert + key land under `~/.acme.sh/app.corp.internal/`:
-- `fullchain.cer` — leaf + chain.
-- `app.corp.internal.cer` — leaf only.
-- `app.corp.internal.key` — private key.
-- `ca.cer` — chain only.
+Cert + key land under `~/.acme.sh/app.corp.internal_ecc/`:
+- `fullchain.cer` — the certificate followed by its chain.
+- `app.corp.internal.cer` — the certificate only.
+- `app.corp.internal.key` — the private key.
+- `ca.cer` — the chain only.
+
+The end of the output shows the renewal date acme.sh picked from Hortval's [renewal window](../configuration/renewal-info.md):
+
+```
+[Wed Nov 11 08:44:48 UTC 2026] Your cert is in: /root/.acme.sh/app.corp.internal_ecc/app.corp.internal.cer
+[Wed Nov 11 08:44:48 UTC 2026] ARI suggestedWindow: 2027-01-10T08:34:45Z to 2027-01-12T08:34:45Z
+[Wed Nov 11 08:44:48 UTC 2026] Next renewal time picked from ARI window: 2027-01-10T17:19:33Z
+```
 
 acme.sh's `--standalone` binds port 80 with a tiny built-in server for the duration of the challenge.
 
@@ -85,9 +71,8 @@ acme.sh's `--standalone` binds port 80 with a tiny built-in server for the durat
 ```bash
 acme.sh --issue \
   --server https://acme.corp.internal/acme/directory \
-  --ca-bundle /etc/ssl/certs/ca-certificates.crt \
   --webroot /var/www/html \
-  --keylength 3072 \
+  --extended-key-usage serverAuth \
   -d app.corp.internal
 ```
 
@@ -98,9 +83,8 @@ acme.sh writes the challenge token under `/var/www/html/.well-known/acme-challen
 ```bash
 acme.sh --issue \
   --server https://acme.corp.internal/acme/directory \
-  --ca-bundle /etc/ssl/certs/ca-certificates.crt \
   --alpn \
-  --keylength 3072 \
+  --extended-key-usage serverAuth \
   -d app.corp.internal
 ```
 
@@ -132,33 +116,53 @@ export NSUPDATE_KEY='/etc/acme.sh/keyfile'
 
 acme.sh --issue \
   --server https://acme.corp.internal/acme/directory \
-  --ca-bundle /etc/ssl/certs/ca-certificates.crt \
   --dns dns_nsupdate \
   --dnssleep 1 \
-  --keylength 3072 \
+  --extended-key-usage serverAuth \
   -d '*.corp.internal'
 ```
 
 The full list of plugins is in acme.sh's [DNS API documentation](https://github.com/acmesh-official/acme.sh/wiki/dnsapi).
 
+With a DNS you drive from a script, write your own plugin: a file `~/.acme.sh/dnsapi/dns_<name>.sh` that defines `dns_<name>_add` and `dns_<name>_rm`. Each receives the full record name (`_acme-challenge.corp.internal`) and the value. Then pass `--dns dns_<name>`:
+
+```bash
+acme.sh --issue \
+  --server https://acme.corp.internal/acme/directory \
+  --dns dns_mydns \
+  --dnssleep 1 \
+  --extended-key-usage serverAuth \
+  -d '*.corp.internal'
+```
+
+The certificate goes under `~/.acme.sh/*.corp.internal_ecc/`.
+
 ## Renewal
 
-acme.sh installs its own daily cron entry. Enable it once after the first issuance:
+The installer's cron entry runs `acme.sh --cron` four times a day. It renews each certificate against the server it was issued from (`Le_API`), at the time picked from the renewal window, and skips it before:
 
 ```bash
-acme.sh --install-cronjob
+acme.sh --renew -d app.corp.internal --ecc
 ```
 
-The cron job runs `acme.sh --cron` daily; certs within 30 days of expiration are renewed automatically. To force a one-off renewal:
-
-```bash
-acme.sh --renew -d app.corp.internal --force
 ```
+[Wed Nov 11 09:10:50 UTC 2026] Renewing using Le_API=https://acme.corp.internal/acme/directory
+[Wed Nov 11 09:10:50 UTC 2026] Skipping. Next renewal time is: 2027-01-10T18:07:47Z
+[Wed Nov 11 09:10:51 UTC 2026] Add '--force' to force renewal.
+```
+
+`--ecc` names the ECDSA certificate (the default key). Without it, acme.sh looks for an RSA certificate of that name.
 
 ## Revocation
 
 ```bash
-acme.sh --revoke -d app.corp.internal \
-  --server https://acme.corp.internal/acme/directory \
-  --ca-bundle /etc/ssl/certs/ca-certificates.crt
+acme.sh --revoke -d app.corp.internal --ecc \
+  --server https://acme.corp.internal/acme/directory
 ```
+
+```
+[Wed Nov 11 09:09:13 UTC 2026] Trying account key first.
+[Wed Nov 11 09:09:13 UTC 2026] Successfully revoked.
+```
+
+Without `--ecc`, acme.sh answers `Cert for app.corp.internal ... was not found, skipping.` and revokes nothing. Hortval also revokes the certificate at your ADCS CA, unless the authority sets `disable-ca-revocation: true`.

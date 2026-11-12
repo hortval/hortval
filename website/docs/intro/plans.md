@@ -53,11 +53,11 @@ For organizations with advanced requirements.
 - Optional SLA
 
 :::tip High availability
-Today, Hortval supports **cold Active/Passive** with manual switchover (Pro and above): install it on two hosts sharing a PostgreSQL or SQL Server database, keep the standby fully stopped, and fail over by stopping the active node and starting the standby. Running two instances concurrently against the same database is **not supported** (see [Deployment topology](../administration/deployment-topology.md)). Warm Active/Passive and Active/Active high availability are planned for **v2.0 (Enterprise)**.
+Today, Hortval supports **cold Active/Passive** with manual switchover (Pro and above): install it on two hosts sharing a PostgreSQL or SQL Server database, declare the standby once with `hortval node join`, keep it fully stopped, and fail over by stopping the active node and starting the standby. Running two instances concurrently against the same database is **not supported** (see [Deployment topology](../administration/deployment-topology.md)). Warm Active/Passive and Active/Active high availability are planned for **v2.0 (Enterprise)**.
 :::
 
 :::note License required
-A license file (`.lic`) is required to run Hortval, including on the Free plan. Registration takes 30 seconds and delivers the file by email.
+Every plan, Free included, runs under a licence. A new installation runs for 7 days on a cold-start window; within those 7 days, register it with the key from your account portal (`hortval license register`) or install a `.lic` file. See [License](../getting-started/license.md).
 
 **Managed server quota** is counted as the number of distinct ACME accounts with at least one active (non-expired, non-revoked) certificate. Retries and re-issuances from the same ACME account do not count. An account with no active certificate (failed setup, tests) does not consume quota.
 

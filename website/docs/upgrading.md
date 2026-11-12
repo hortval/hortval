@@ -348,12 +348,12 @@ configuration copied from that page will not start. One edit, once.
 
 ## What changed in which release
 
-| | 0.9.1 → 0.9.2 | 0.9.2 → 0.9.3 | 0.9.3 → 0.9.4 | 0.9.4 → 0.9.5 |
-|---|---|---|---|---|
-| Keys removed | — | — | `audit.rotate.max-backups` | — |
-| Values now refused | zone `protocol` | — | 11 groups, see above | every relative path, unknown `logs.services` keys |
-| Behaviour changed | `adcs` connector, `default-timeout` | — | partial sections, rate limits, rotation | command name, `workdir` now required, config lookup, licence host, Let's Encrypt key type |
-| Keys added | — | 7, all optional | 5, all optional | — |
+| | 0.9.1 → 0.9.2 | 0.9.2 → 0.9.3 | 0.9.3 → 0.9.4 | 0.9.4 → 0.9.5 | 0.9.5 → 0.9.6 |
+|---|---|---|---|---|---|
+| Keys removed | — | — | `audit.rotate.max-backups` | — | `database.path`, `audit.path`, `logs.file` (each replaced by a `dir` key) |
+| Values now refused | zone `protocol` | — | 11 groups, see above | every relative path, unknown `logs.services` keys | `workdir` equal to the configuration's directory, `database.dsn` for SQLite, a `max-san` above a per-account limit |
+| Behaviour changed | `adcs` connector, `default-timeout` | — | partial sections, rate limits, rotation | command name, `workdir` now required, config lookup, licence host, Let's Encrypt key type | runs as a Windows service, SQLite database in a directory, signed audit trail, per-account rate-limit defaults, 24-hour orders |
+| Keys added | — | 7, all optional | 5, all optional | — | `state-dir`, the `service:` and `installer:` sections, among others — all optional |
 
 **0.9.2 → 0.9.3 requires no configuration change.** It only added optional keys:
 `disable-ca-revocation`, the certificate manager's `key` block, and a fake
@@ -366,8 +366,9 @@ setting did nothing at all.
 
 ## Moving to 0.9.6
 
-Five changes to `config.yml`, and all five stop startup. `hortval validate`
-reports them together.
+Six changes to `config.yml`, and all six stop startup. `hortval validate`
+reports them together. Then the installation itself changes: from 0.9.6 Hortval
+installs and runs as a Windows service.
 
 ### `workdir` may not be the directory holding the configuration
 
@@ -415,12 +416,15 @@ Move **all three files**. `-wal` and `-shm` take their names from the database, 
 a database opened without its `-wal` has lost every transaction not yet
 checkpointed.
 
-### Move the audit log if you want its history
+### Keep the 0.9.5 audit log as an archive
 
-Nothing is moved for you, and a chain left behind is never walked. To keep
-`hortval audit verify` seeing your history, move `audit.log` and its dated
-segments into `audit.dir`. The application log is the same gesture, without the
-chain.
+From 0.9.6 every audit line is signed, and this release does not check a trail
+written before it: the 0.9.5 trail is chained, not signed. Leave `audit.log` and
+its dated segments where they are — do not move them into `audit.dir` — and keep
+the 0.9.5 binary to check them. `audit.dir` starts a new trail.
+
+The application log needs no gesture: move its files into `logs.dir` if you want
+them beside the new ones.
 
 ### `database.dsn` is not accepted for SQLite
 
@@ -430,11 +434,81 @@ A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
 `busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1` and
 `10000`.
 
+### An issuance policy's `max-san` must fit the per-account limits
+
+A policy whose `max-san` is above `rate-limiting.pending-authorizations.max` or
+`rate-limiting.order-creation.san-budget-per-account-per-hour` is refused, when
+that limit is enabled. A policy without `max-san` accepts 100 names, so a limit
+set below 100 is refused too:
+
+```
+issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
+```
+
+A configuration copied from the full example of earlier releases has exactly
+this: `max-san: 50` with `max: 30`. Raise the limit the message names, or remove
+the `rate-limiting` keys you did not mean to set: the defaults are now `300` for
+both. See [Rate Limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
+
+### Install it as a service
+
+On Windows, `hortval install -f <config>` puts 0.9.6 in place: it copies the
+binary to `C:\Program Files\Hortval`, the configuration to
+`C:\ProgramData\hortval`, and registers the services. Stop the service you ran
+0.9.5 under first. See [Installation](./getting-started/installation.md).
+
+From then on, run commands with the **installed** binary,
+`C:\Program Files\Hortval\hortval.exe`. A command that hands work to the
+services — `start`, `migrate`, `diag`, `backup create`… — refuses from any other
+copy, with exit code `72`: *this binary is not the one the service runs*.
+
+### Orders live 24 hours
+
+An order and its authorizations expire after 24 hours, not 7 days. Where the
+DNS-01 record is placed by hand, the client must answer within that time.
+
+## Going back to 0.9.5
+
+Back up before the upgrade: going back is restoring the 0.9.5 side, not
+undoing what 0.9.6 did.
+
+- **The configuration.** 0.9.5 refuses `database.dir`, `audit.dir`, `logs.dir`
+  and `state-dir` as unknown keys. Keep your 0.9.5 configuration and run 0.9.5
+  with it.
+- **The SQLite database.** It is now the file inside `database.dir`
+  (`<workdir>/db.sqlite/db.sqlite` by default). Point the 0.9.5 `database.path`
+  at that file, or move the three files back. Every migration 0.9.6 applies is
+  additive.
+- **The licence.** 0.9.5 reads the licence as it stood when 0.9.6 first started.
+  A licence installed or renewed under 0.9.6 is not seen by 0.9.5.
+- **The audit trail.** 0.9.5 cannot read a trail written by 0.9.6. Keep the
+  segments of `audit.dir` as a closed archive, with the 0.9.6 binary to check them.
+- **The services.** Remove them with the installed 0.9.6 binary,
+  `hortval uninstall` with no flag: the services go, the data stays. See
+  [Uninstall](./administration/uninstall.md).
+
+## Replacing an installed binary
+
+`hortval install` refuses to replace an installed binary with a different one,
+and touches nothing.
+
+To put another binary in place, keeping the configuration, the data and the
+licence, run from the **new** binary, in an elevated console:
+
+```powershell
+.\hortval.exe uninstall --binary
+.\hortval.exe install -f C:\ProgramData\hortval\config.yml
+```
+
+The first removes the services and the installed binary. The second copies the
+new binary and registers the services again on the same data. A service account
+with a password asks for it again; a gMSA does not.
+
 ## After the upgrade
 
 Hortval applies additive database migrations on its own at startup and refuses
 anything that a rollback could not undo, naming what is pending. Nothing in the
-0.9.1 → 0.9.4 range is affected — every migration shipped so far is additive — but
+0.9.1 → 0.9.6 range is affected — every migration shipped so far is additive — but
 the contract, the exit codes and the `noddl` workflow are described in
 [Migrations](./administration/migrations.md).
 

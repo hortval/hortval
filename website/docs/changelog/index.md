@@ -95,6 +95,34 @@ title: Changelog
 
   Existing configurations keep working unchanged.
 
+- **One ACME account can serve a whole fleet**, such as cert-manager on a
+  Kubernetes cluster. The per-account defaults of `rate-limiting` are raised:
+
+  | key | before | now |
+  |---|---|---|
+  | `order-creation.orders-per-account-per-hour` | 20 | 100 |
+  | `order-creation.order-burst` | 5 | 20 |
+  | `order-creation.san-budget-per-account-per-hour` | 100 | 300 |
+  | `pending-authorizations.max` | 30 | 300 |
+
+  A configuration that sets these keys keeps its values.
+
+- **An identical `newOrder` receives the pending order** of the same account
+  instead of a new one, when that order has at least one hour left and all its
+  authorizations are still pending. It consumes no order token, no name budget
+  and no pending-authorization quota, and the audit trail records `order.reuse`:
+  [Order reuse](../configuration/rate-limiting.md#order-reuse).
+
+- **One schema migration, additive**: it stores the part of an error the client
+  is shown on orders, authorizations and challenges, and indexes the
+  pending-authorization quota per account. A restart applies it. With
+  `database.noddl: true`, `hortval migrate --sql` writes the script for your DBA
+  before the upgrade: [Migrations](../administration/migrations.md).
+
+- **A client can deactivate an authorization** (RFC 8555 §7.5.2). Its order, if
+  still `pending` or `ready`, becomes `invalid`; the audit trail records
+  `authorization.deactivate`. Caddy does this for an order it abandons.
+
 ### Fixes
 
 - **An `http-01` challenge answered with a redirect to `https` could never be
@@ -158,6 +186,30 @@ title: Changelog
   warning naming the server — the information needed to take it out of rotation. A
   name that simply does not exist is not a warning: it is reported on the
   challenge, where the client reads it.
+
+- **An order of more than 30 names was refused every time** with the default
+  limits, although the default issuance policy accepts 100. The defaults now
+  admit three orders of 100 names.
+
+- **A client that failed before answering its challenge piled up pending
+  orders**, one per run — certbot on a timer while port 80 is taken. Each kept
+  its authorizations on the account's quota. The identical order is now handed
+  back.
+
+- **A failed challenge ends its authorization and its order at once.** The first
+  attempted challenge that fails makes the authorization `invalid`, whatever its
+  other challenges, and the order with it (RFC 8555 §7.1.6). A client that tried
+  TLS-ALPN-01 and failed waited for the order to expire before trying again; it
+  now sees the failure and can retry with another challenge. The authorizations
+  of a failed order no longer count against `pending-authorizations.max`.
+
+- **An order larger than a per-account limit on its own** is refused with
+  `400 malformed` ("split it into smaller orders"), not with a `429` that invited
+  the client to retry.
+
+- **`finalize` on an order that is not `ready` answers `403 orderNotReady`** in
+  every case (RFC 8555 §7.4). An order that was `processing`, `valid` or
+  `invalid` answered `200`.
 
 ### Security
 
@@ -325,9 +377,9 @@ title: Changelog
 
   **A configuration carrying any of the three old keys will not load.** The binary
   names the replacement and what to move. Nothing is moved for you: the audit log,
-  the application log and their dated segments stay where they are, and a chain
-  left behind is never walked — so move `audit.log` and its segments into
-  `audit.dir` if you want `hortval audit verify` to keep seeing your history. See
+  the application log and their dated segments stay where they are. A 0.9.5
+  trail is not checked by this release (see the signed trail above): keep it as
+  an archive, with the 0.9.5 binary to verify it. See
   [Upgrading](../upgrading.md).
 
 - **An existing SQLite database stops the server until you move it.** The new
@@ -457,6 +509,26 @@ title: Changelog
 
   **A script that treats any non-zero exit as a failure keeps working.** One
   that branches on a specific value should check these four.
+
+- **A policy whose `max-san` exceeds a per-account limit stops the server.**
+  `hortval validate` and the start refuse an issuance policy whose `max-san` is
+  above `rate-limiting.pending-authorizations.max` or
+  `rate-limiting.order-creation.san-budget-per-account-per-hour`, when that limit
+  is enabled — such an order was refused every time:
+
+  ```
+  issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
+  ```
+
+  **Who is affected:** a configuration copied from the full example of earlier
+  versions, which set `max-san: 50` with `max: 30`. **What to do:** raise the
+  limit the message names, or remove the `rate-limiting` keys you did not mean
+  to set — the new defaults fit any `max-san` up to 300. Run
+  `hortval validate -f <config>` before upgrading.
+
+- **An order and its authorizations live 24 hours, not 7 days.** Where the
+  DNS-01 record is placed by hand, place it and let the client answer within 24
+  hours; after that, start again with a new order and a new value.
 
 ## v0.9.5.1 - 2026-10-09
 

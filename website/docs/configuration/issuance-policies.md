@@ -26,7 +26,6 @@ issuance-policies:
         - "RSA-SHA512"
         - "ECDSA-SHA256"
         - "ECDSA-SHA384"
-        - "ECDSA-SHA512"
         - "ED25519"
       min-rsa-bits: 3072
       allowed-ec-curves:
@@ -42,9 +41,9 @@ issuance-policies:
 | `dns-validation-profile` | Conditional | Profile to use for challenge validation. Required if more than one profile exists. |
 | `dns.allow` | Yes | DNS scope rules (see below). Must not be empty. |
 | `dns.deny` | No | DNS names to explicitly reject |
-| `max-san` | No | Maximum DNS SAN entries in one order. Default: `100`. `0` takes the default. |
+| `max-san` | No | Maximum DNS SAN entries in one order. Default: `100`. `0` takes the default; a negative value is refused. It may not exceed `rate-limiting.pending-authorizations.max` nor `rate-limiting.order-creation.san-budget-per-account-per-hour` — see [Limits and the largest order](./rate-limiting.md#limits-and-the-largest-order). |
 | `signature.allowed-algorithms` | No | Allowed signing algorithms. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
-| `signature.min-rsa-bits` | No | Minimum RSA key size. Default: `3072`. Floor: `2048`. |
+| `signature.min-rsa-bits` | No | Minimum RSA size of the key in the CSR. Default: `3072`. Floor: `2048`. It does not apply to the ACME account key: an RSA account key is accepted from 2048 to 8192 bits, whatever this setting. |
 | `signature.allowed-ec-curves` | No | Allowed EC curves. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
 
 ## DNS Scope Rules
@@ -154,7 +153,7 @@ The CA/B Forum's TLS Baseline Requirements **forbid this combination from June 2
 
 Two practical positions:
 
-1. **Strict (recommended for new deployments)**: leave `allowed-extra-eku` empty. Use lego or certbot, which emit `serverAuth` only by default. acme.sh works after a one-line override of its OpenSSL template.
+1. **Strict (recommended for new deployments)**: leave `allowed-extra-eku` empty. lego, certbot and Caddy ask for no `clientAuth`; run acme.sh with `--extended-key-usage serverAuth` (see [acme.sh](../clients/acme-sh.md)).
 2. **Pragmatic (existing acme.sh fleet)**: add `clientAuth` to `allowed-extra-eku` so existing scripts keep working, and plan a migration once the fleet has moved off acme.sh's default template.
 
 :::tip On a "build from AD information" template, the pragmatic path costs nothing
@@ -162,8 +161,8 @@ The two positions above are usually presented as a trade-off, and on ADCS with a
 template that builds the EKU itself, it is not one: acme.sh **asks** for
 `clientAuth`, the CA **does not grant it**, and acme.sh **does not care**.
 
-Verified 2026-08-21 against a lab ADCS. The CSR carried
-`serverAuth + clientAuth`; the issued certificate came back with:
+Against an ADCS template that builds the EKU itself, a CSR carrying
+`serverAuth + clientAuth` comes back with:
 
 ```
 Application Policies
@@ -224,13 +223,14 @@ makes that entry unusable.
 | Configuration | RSA | P-256 | P-384 | P-521 | Ed25519 |
 |---|:--:|:--:|:--:|:--:|:--:|
 | no `signature` block | ✅ | ✅ | ✅ | ❌ | ✅ |
-| `allowed-ec-curves: ["P-521"]` only | ✅ | ❌ | ❌ | ❌ | ✅ |
-| `allowed-algorithms: ["ECDSA-SHA512"]` only | ❌ | ❌ | ❌ | ❌ | ❌ |
 | both, `P-521` / `ECDSA-SHA512` only | ❌ | ❌ | ❌ | ✅ | ❌ |
 | every algorithm **and** every curve listed | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-Row 2 is the common trap: adding `P-521` on its own loses P-256 and P-384 (rule 1)
-**and** does not enable P-521 (rule 2). To add a curve, write both lists in full:
+A curve listed without its algorithm, or an algorithm without its curve, is
+refused by `hortval validate` and at startup. The common trap is
+`allowed-ec-curves: ["P-521"]` alone: it drops P-256 and P-384 (rule 1) and
+P-521 lacks `ECDSA-SHA512` (rule 2), so the configuration is refused. To add a
+curve, write both lists in full:
 
 ```yaml
 signature:
@@ -249,7 +249,7 @@ signature:
 ```
 
 :::tip Hortval tells you before your clients do
-Any entry you wrote that cannot take effect is reported at startup **and** by
+Any entry you wrote that cannot take effect is refused at startup **and** by
 `hortval validate`, naming the policy and what to add:
 
 ```
@@ -260,8 +260,7 @@ allowed-algorithms, or drop the curve
 ```
 
 Startup also logs the rules in force for each policy, so you can check what a
-narrowed configuration ended up accepting. A policy that can issue **nothing** is
-refused outright at startup rather than failing every order at finalize.
+narrowed configuration ended up accepting.
 :::
 
 ## Multiple Policies
@@ -284,3 +283,13 @@ issuance-policies:
 ```
 
 When multiple policies exist, you must define explicit [policy bindings](./policy-bindings.md).
+
+### Which policy an order uses
+
+When an order is created, Hortval tries the policies in the order they are
+written and keeps the first whose DNS rules accept every name of the order and
+one of whose authorities accepts it. That policy is recorded on the order.
+
+At finalize, the CSR is checked against that policy alone. A CSR it refuses —
+a key type or size it does not allow, for instance — is answered `badCSR`;
+no other policy is tried.

@@ -25,10 +25,33 @@ Hortval needs **different CA privileges depending on what it does**:
 | **Enrollment** (issuing certificates) | *Read* + *Enroll* on the template, and *Request Certificates* on the CA. |
 | **Revocation** (propagating revocations to the CA) | The **Certificate Manager** role — the *Issue and Manage Certificates* permission on the CA. This is a CA-administration privilege, higher than enrollment. |
 
-If the Hortval service account has enrollment rights but **not** the Certificate
-Manager role, issuance works while revocation fails with *Access Denied*. If you
-cannot (or do not want to) grant that role, disable CA propagation per authority
-with `disable-ca-revocation: true` — see
+*Manage CA* (CA administrator) is not needed, and does not allow revoking.
+
+With the Certificate Manager role, the revocation reaches the CA within
+seconds, and the event log shows:
+
+```
+Certificate revocation published to CA ... backend=ca1 serial=4600001e879266b3db76674ba0000000001e87
+```
+
+`certutil -config "<CA>" -view -restrict "SerialNumber=<serial>" -out Disposition`
+then shows `Request Disposition: 0x15 (21) -- Revoked`.
+
+Without the Certificate Manager role, issuance works and the ACME client's
+revocation **succeeds**: Hortval answers `200` and marks the certificate revoked
+in its database. The revocation at the CA then fails, and the event log says so:
+
+```
+revoke: CA revocation failed, will retry ... backend=ca1 serial=4600001e86a7a7d5b617560649000000001e86 error=ICertAdmin2::RevokeCertificate access denied (needs Certificate Manager role on the CA): hr=0x80070005
+```
+
+Until the CA revokes it, the certificate stays valid for anyone who checks the
+CA's CRL. Hortval tries again after 1 minute, 1 hour, 2 hours, 24 hours,
+48 hours, then every 96 hours, ten attempts in all; it then gives up and writes
+`certificate.revoke.publish_failed` to the audit trail.
+
+If you cannot (or do not want to) grant that role, disable CA propagation per
+authority with `disable-ca-revocation: true` — see
 [Authorities → Revocation](./authorities.md#revocation) for the full
 revocation behavior (asynchronous publication, authorization modes, accepted
 reason codes).
@@ -50,9 +73,9 @@ own certificate and the ACME clients' certificates must use RSA. See the FAQ:
 An ADCS template can pin the **key algorithm**, not only the key size — the CNG
 settings a template carries (`msPKI-RA-Application-Policies`) can require, say,
 `ECDH_P256`. Such a template refuses an RSA request, and vice versa. Meanwhile
-ACME clients disagree on their default: lego and certbot generate ECDSA, acme.sh
-generates RSA. One pinned template therefore splits your client population in
-two.
+certbot, lego and acme.sh 3.x all generate ECDSA P-256 by default, and RSA only
+when asked. A template pinned to one algorithm therefore refuses every client
+left on the other — see the key-type note of each [client page](../clients/certbot.md).
 
 **The refusal is hard to read**, which is the reason to know about it in advance.
 The CA accepts the request, applies the template, builds the certificate content

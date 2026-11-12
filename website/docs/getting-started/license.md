@@ -49,9 +49,9 @@ Hortval uses two human-readable keys, both in Crockford-base32 with a built-in c
 | Key | Prefix | Example | Where it comes from |
 |---|---|---|---|
 | **License key** | `CRT-` | `CRT-EAYG2Q-QQBYYQ-VZHZ4M-5GWHNJ-V96MQX` | Issued on your account page; pass to `hortval license register` |
-| **Installation key** | `INST-` | `INST-4RD63B-JE8MKM-MA5R51-DENCSA-52HJ6X` | Generated locally on first start; printed in the logs |
+| **Installation key** | `INST-` | `INST-4RD63B-JE8MKM-MA5R51-DENCSA-52HJ6X` | Created by `hortval install`, which prints it. `hortval status` shows it (`installation :`), and the startup log prints `Installation ID: INST-…` |
 
-Both keys are five groups of six characters; the last character is a checksum (Luhn mod-32 over Crockford-base32). The example values above intentionally end with `X` and **will not validate** — replace them with the real key shown on your account page or printed in your server logs. A mistyped license key is rejected at `hortval license register` time with a clear error message before any network call is made.
+Both keys are five groups of six characters; the last character is a checksum (Luhn mod-32 over Crockford-base32). The example values above intentionally end with `X` and **will not validate** — replace them with the real key shown on your account page or printed by `hortval status`. A mistyped license key is rejected at `hortval license register` time with a clear error message before any network call is made.
 
 ## Activation Methods
 
@@ -66,8 +66,8 @@ You need:
 - A **deployment environment** label (`prod`, `dev`, `staging`, etc.)
 
 ```powershell
-# Windows
-hortval.exe license register -f C:\hortval\config.yml --env prod <license-key>
+# Windows, installed with hortval install: no -f, the installed configuration is read
+& "C:\Program Files\Hortval\hortval.exe" license register --env prod <license-key>
 ```
 
 ```bash
@@ -98,8 +98,8 @@ If this installation is already registered under a different license, the comman
 Download the `.lic` from [hortval.com/account](https://hortval.com/account) (you will need the installation key — see [Runtime Validation](#runtime-validation) below) and import it:
 
 ```powershell
-# Windows
-hortval.exe license install -f C:\hortval\config.yml C:\temp\hortval.lic
+# Windows, installed with hortval install
+& "C:\Program Files\Hortval\hortval.exe" license install C:\temp\hortval.lic
 ```
 
 ```bash
@@ -118,7 +118,7 @@ If the import fails, the process exits with a non-zero code.
 
 Use this when no license has been issued yet — typical during
 evaluation, or while a paid license is being procured. Cold-start opens
-a **1-week window** during which `hortval serve` runs against the
+a **1-week window** during which the server runs against the
 constraints of a plan you choose:
 
 ```bash
@@ -240,6 +240,6 @@ The installation key is already bound to a different license on the server. Go t
 
 ## Next step
 
-Once the license is active (or the cold-start window is open), start
-`hortval serve` and follow the [First certificate](./first-certificate.md)
+Once the license is active (or the cold-start window is open), start the
+server with `hortval start` and follow the [First certificate](./first-certificate.md)
 guide to verify the end-to-end flow with an ACME client.

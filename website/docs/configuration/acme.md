@@ -276,7 +276,7 @@ make the challenge impossible for the installations that do not have a certifica
 yet, which are exactly the ones asking for one. The proof does not rest there: the
 token is a secret of your account.
 
-Three refusals, each naming what you can change:
+Four refusals, each naming what you can change:
 
 - **a loop** — a chain that comes back to a URL already requested — is reported as a
   loop, immediately, and raising `http-redirect-max-hops` cannot help;

@@ -61,7 +61,7 @@ Hortval avoids requiring explicit configuration for common cases:
 - If `workers` is omitted → 16 workers with sensible backoff settings
 - If only one DNS profile exists → policies don't need to reference it explicitly
 - If exactly one policy and one authority exist → `policy-bindings` can be omitted entirely
-- If `rate-limiting` is omitted → safe defaults: 200 req/min/IP, 5 accounts/h/IP, 20 orders/h/account, 5 same-FQDN issuances per 7 days, 5 failed validations per (account, hostname) per hour, 30 in-flight pending authzs per account
+- If `rate-limiting` is omitted → the defaults of [Rate Limiting](rate-limiting.md): 1200 requests/min per IP, 10 accounts/h per IP, 100 orders/h per account, 5 issuances of the same name set per 7 days, 5 failed validations per (account, hostname) per hour, 300 in-flight pending authorizations per account
 - If `renewal-info` is omitted → ARI is still active with default window (last third of cert lifetime, 48h wide, 6h `Retry-After`)
 - If `audit` is omitted → the tamper-evident audit log is enabled and writes to `<workdir>/audit.log` with no in-process rotation (rotation delegated to the OS)
 

@@ -40,7 +40,7 @@ Legend: ✅ shipped · 🎯 next release in flight.
 | Tamper-evident audit trail (signed JSONL + chain + `audit verify`) | 0.9 ✅ | All | Compliance and forensic without DB lock contention |
 | SQLite backup CLI (`backup create` / `backup verify`) | 0.9 ✅ | All | Disaster recovery without a 3rd-party tool |
 | License enforcement (strict boot + acknowledgement) | 0.9 ✅ | All | Predictable cost ceiling, no surprise billing |
-| Graceful HTTP shutdown | 0.9 ✅ | All | Zero in-flight cert lost on `systemctl restart` |
+| Graceful HTTP shutdown | 0.9 ✅ | All | Zero in-flight cert lost when the service stops or restarts |
 | RFC 8555 `Location` headers audit complete | 0.9 ✅ | All | Conformance with strict-RFC ACME clients (NativeClient, Caddy) |
 | Native ADCS connector (in-process enrollment by default — no `certreq.exe` child process; `certreq.exe` stays available as the `adcs-cli` fallback) | 0.9.2 ✅ | All | Removes the LOLBin process chain that strict EDRs flag (Defender for Endpoint, CrowdStrike, SentinelOne) — eligible for stricter deployment perimeters |
 | Configuration validation (`hortval validate`, `nginx -t`-style) + fail-fast boot gate | 0.9.2 ✅ | All | Catch a bad configuration before startup, not halfway through |
@@ -52,7 +52,7 @@ Legend: ✅ shipped · 🎯 next release in flight.
 | Certeasy becomes **Hortval**: the command, the binary and the release artefacts take the new name | 0.9.5 ✅ | All | Nothing inside the ACME protocol carries the name, so no client, account or certificate is affected — what changes is your `ExecStart`, your service `binPath=` and your runbooks |
 | Authenticode-signed Windows binary | 0.9.5 ✅ | All | SmartScreen names SAFE PIC TECHNOLOGIES instead of "Unknown publisher" — one less obstacle to getting it approved |
 | SQL Server integrated authentication (`authenticator=winsspi`) | 0.9.5 ✅ | Pro / Enterprise | No SQL password in `config.yml`: Hortval connects as the Windows account it runs under |
-| Native Windows service (SCM handshake), Windows event log, and a `hortval diag` subcommand to prove where the messages went | 0.9.6 🎯 | All | On the platform Hortval targets, "runs as a service" is what deployment means |
+| Native Windows service (SCM handshake), Windows event log, `hortval install` / `uninstall`, and a `hortval diag` subcommand that checks the machine as you and as the service account | 0.9.6 🎯 | All | On the platform Hortval targets, "runs as a service" is what deployment means |
 | ADCS lab documentation completed (certificate-template creation in `certtmpl.msc`, SAN and EKU settings, Windows host prerequisites, troubleshooting) | 0.9.6 🎯 | All | Customers can deploy without contacting support — CA privileges, EC/RSA templates and `hortval adcs check` are already documented |
 | Last configuration changes made by hand: the database section, command exit codes, a minimum size for ACME account keys, and a check that the certificate returned by the CA matches the order | 0.9.6 🎯 | All | From 1.0.0 onward, a configuration change is converted for you |
 | In-place upgrade (`hortval update`) and rollback to the previous binary (`hortval update --revert`) | 1.0 | All | Upgrade without uninstalling, and without typing the service account password again |

@@ -130,7 +130,12 @@ backoff (minutes to hours) if the CA is temporarily unreachable. RFC 8555 §7.6
 does not require publication to be confirmed before responding.
 
 Set `disable-ca-revocation: true` to keep revocation **local to Hortval** (no CA
-propagation). This is appropriate when:
+propagation). An ACME revocation then answers `200`, Hortval marks the
+certificate revoked (the log says `propagate=false`), and the CA is not told:
+the certificate stays `Issued` at the CA and valid for anyone who checks its
+CRL. Revoke it on the CA yourself
+(`certutil -config "<CA>" -revoke <serial>`, with an account that holds the Certificate Manager
+role) when it matters. This setting is appropriate when:
 
 - the service account cannot be granted the Certificate Manager role, or
 - you intentionally rely on short-lived certificates and local revocation only.

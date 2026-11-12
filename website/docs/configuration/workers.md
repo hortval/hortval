@@ -35,7 +35,7 @@ workers:
 | `base-backoff` | `1s` | Initial backoff on job failure. |
 | `max-backoff` | `2m` | Maximum backoff after repeated failures. |
 | `queue-size` | value of `workers` | In-memory job queue buffer size. |
-| `drain-timeout` | `30s` | Maximum graceful-stop wait time for in-flight jobs before forced worker cancellation. Must be ≥ `server.shutdown-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
+| `drain-timeout` | `30s` | Maximum graceful-stop wait time for in-flight jobs before forced worker cancellation. It runs in parallel with `server.shutdown-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
 | `max-job-duration` | `lease × 10` (i.e. `5m` at default lease) | Hard cap on a single handler invocation (one `Submit` or one `Check`, **not** the total job lifetime — polling jobs run their handler many times). When it elapses, the handler's context is cancelled (the deadline propagates through every ctx-aware network/command call), the heartbeat stops renewing the lease, and the job is requeued or failed depending on `max-attempts`. It is a wedge-recovery backstop for a handler stuck on a dead socket or deadlocked syscall, **not** a per-job SLA — keep it well above the longest legitimate invocation. Must exceed `lease`. Set to a negative value to disable. |
 
 ## How the Job Engine Works
@@ -68,20 +68,21 @@ platform default, which is far shorter than the drain budget of a typical
 installation: the drain is then cut part of the way through, and Windows does not
 log the termination.
 
-`hortval install` sets it for you, from the `drain-timeout` in the configuration
-it installs, plus a margin for the final flush and process exit. It never
-*lowers* a window that is already wider than needed — that value may belong to an
-administrator, or to another product on the same host.
+`hortval install` sets it for you, from the configuration it installs: the
+longer of `server.shutdown-timeout` and `drain-timeout` + 5 s, plus 10 s for the
+final flush and process exit — 45 s with the defaults (see
+[Graceful shutdown → The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window)).
+It never *lowers* a window that is already wider than needed — that value may
+belong to an administrator, or to another product on the same host.
 
-:::warning Raising `drain-timeout` later does not change the shutdown window
+:::warning Raising a timeout later does not change the shutdown window
 The preshutdown timeout is written into the service's registration, once. Editing
-`workers.drain-timeout` in `config.yml` changes what Hortval allows itself at the
-next restart, and changes **nothing** about how long Windows waits. Until the
-registration is updated, a machine shutdown still cuts the drain at the old
-window.
+`workers.drain-timeout` or `server.shutdown-timeout` in `config.yml` changes what
+Hortval allows itself at the next restart, and changes **nothing** about how long
+Windows waits. Until the registration is updated, a machine shutdown still cuts
+the drain at the old window.
 
-After changing `workers.drain-timeout`, realign the window from an elevated
-console:
+After changing either, realign the window from an elevated console:
 
 ```powershell
 hortval service preshutdown -f C:\ProgramData\hortval\config.yml --set

@@ -75,13 +75,18 @@ first.
 `audit.rotate.max-size-mb` splits the log into dated segments. Hortval never
 deletes a segment, and the `audit` section has no `max-backups` setting.
 
-:::warning Bounded audit retention is not available yet
-Verification runs from the start of the chain, so deleting old segments to cap
-disk usage makes `audit verify` report a break at the first remaining entry. The
-history you keep stays readable, but no longer verifies.
+To bound retention, copy closed segments to your long-term store, then delete
+the oldest ones from the audit directory. Verify what you keep by naming the
+oldest segment left with `-from`:
 
-Time-based retention is planned for **v1.0**. Until then, segments accumulate.
-:::
+```
+hortval audit verify -from <segment file name>
+```
+
+What precedes that segment is out of scope and is not read; a gap after it is
+still reported. Without `-from`, the deleted segments are reported as missing
+and `audit verify` returns `6`. See
+[Verifying the trail](../administration/audit.md#verifying-the-trail).
 
 ## What leaves your machine
 

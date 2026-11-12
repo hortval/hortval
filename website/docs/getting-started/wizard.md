@@ -5,140 +5,163 @@ title: Quick start with the wizard
 
 # Quick start with the wizard
 
-`hortval init` is the recommended way to get a working configuration in
-a few minutes. It walks you through a handful of questions — what to listen
-on, which database, which authority, which DNS zones you'll be issuing
-certificates for, how the server's own TLS cert should be obtained — and
-writes a valid `config.yml` you can `serve` immediately.
+On Windows, one command asks the questions, writes the configuration and puts
+Hortval in place: `hortval install`, with no `-f`. This page follows that path
+on a machine joined to the domain of the ADCS CA, up to a running server.
 
-It's not a black box: every prompt shows you a sensible default in brackets and
-explains what the field does. With an ADCS authority it runs a quick, read-only
-check against your CA (is it reachable, is the template published, what key does
-it require).
+## Before you start
+
+- An **elevated** console: registering the services needs it.
+- The binary, downloaded (see [Installation → Get the binary](installation.md#step-0--get-the-binary)).
+- The **CA name** as `certutil -CA` shows it (`MACHINE\CA-name`), and a published
+  **certificate template** for server certificates.
+- The **account the services will run under**. A group-managed service account
+  (gMSA) needs no password. Its rights — on the template, on the CA, on this
+  server — are listed in [Installation → What the service account needs](installation.md#what-the-service-account-needs).
+- Optionally, a **group** whose members may start and stop the services without
+  being administrators.
 
 ## Run it
 
-After [installing the binary](installation.md), from the work directory:
-
-```bash
-hortval init
-```
-
-That's it. By default it writes to `./config.yml`. Use `-o <path>` to put
-it elsewhere, or `--force` to overwrite an existing file.
-
-## What it asks
-
-The flow is roughly:
-
-| Section | What you decide |
-|---|---|
-| **Network** | Listen address, public URL(s) as seen by your ACME clients |
-| **Database** | sqlite (default, Free and up) / postgres / sqlserver (Pro and Enterprise only). Connection details are turned into the right DSN. On PostgreSQL it also asks for the **schema** — leave it empty for the server default. On SQL Server it asks **how to authenticate**: as the Windows service account (integrated, no secret in the file) or with SQL credentials. It then offers to **test the connection**, and reports who the server saw you as. |
-| **Workdir** | Where the runtime files live |
-| **Authority** | `adcs` (Microsoft ADCS — the default) or `fake` (built-in lab PKI — generates its own root). For ADCS it asks for the CA name and template, **lists the CA's published templates so you pick the exact one** (no typos), and reads the template's key requirement to set the server certificate key for you. |
-| **DNS zones** | One zone at a time: zone name, maximum subdomain depth (with worked examples), wildcard policy. Add as many zones as you need. |
-| **clientAuth EKU** | Opt-in relaxation needed only if you plan to use `acme.sh` (which emits CSRs with an extra `clientAuth` EKU). Off by default. |
-| **Server's own TLS** | Issue from the authority above (`pki`), Let's Encrypt automatically, or supply your own files. With an ADCS authority the key type (RSA size / ECDSA curve) is set to match what the template requires. |
-| **Plan sizing** | Three quick questions (how many authorities, how many client servers, which DB). **Every answer names the smallest plan that allows it**, so the suggestion is never a surprise — and the wizard offers to open the cold-start window on the spot. |
-
-:::caution The `${...}` password placeholder is not expanded
-Leaving the password blank writes `${POSTGRES_PASSWORD}` or
-`${SQLSERVER_PASSWORD}` into the DSN. **Hortval does not read environment
-variables** — the placeholder is a marker for whoever finishes the file. Open
-the configuration and replace it with the password before starting.
-
-`hortval validate` refuses a configuration whose DSN still carries one, and
-`hortval init` says so as soon as it has written the file. Without that, the
-driver sends the placeholder itself as the password and the failure comes back
-as an authentication error about a file that was simply never completed.
-
-If your deployment substitutes values into configuration files, do it before
-the service starts: Hortval reads the file as it finds it.
-:::
-
-:::tip On Windows, consider having no password at all
-With SQL Server, answer **Windows service account (integrated)** when the wizard
-asks how Hortval authenticates. The service then authenticates as its own
-account — there is no secret in the file, and nothing to substitute. A
-[group managed service account](../configuration/service.md) has no password
-anywhere, including in the directory's hands rather than yours.
-
-A Windows service does not inherit the environment of the console that installed
-it, so an environment variable is not a way to pass it a secret: whatever the
-service needs has to be in the file, in the directory, or in the account itself.
-:::
-
-## What it generates
-
-A YAML file equivalent to `config-minimal.yml` plus the choices you made:
-
-- `server.listen` + `server.url`
-- `database.driver` (+ `path` or `dsn` depending on the driver)
-- `workdir`
-- `tls-certificate-manager.bundles[0]` (auto-filled hosts list from the public URL)
-- `dns-validation-profiles[0]` with each zone you declared
-- `authorities[0]` (fully configured, `fake` or `adcs`) — with a `signature:`
-  block when the wizard was able to read the key your ADCS template requires.
-  It writes nothing it had to guess: with no block, the product's own defaults
-  apply
-- `issuance-policies[0]` with the depth/wildcard rules you chose, plus an
-  explicit `=<public_host>` allow so the server can always issue its own cert
-- `policy-bindings` written explicitly so the relationship is obvious
-- `service:` with the account you chose, on Windows — a gMSA, a domain account,
-  or `NetworkService`
-
-## What's next
-
-After the configuration step the wizard asks how you want to start the
-server:
-
-1. **Open a cold-start window** — for evaluation / first run. It calls
-   [`cold-start init`](license.md#option-3--cold-start-without-a-license-yet)
-   with the suggested plan.
-2. **Install a `.lic` file** — if you already have one. Equivalent to
-   [`license install`](license.md#option-2--manual-file-import).
-3. **Register a CRT-... key online** — equivalent to
-   [`license register`](license.md#option-1--online-registration). You'll
-   be asked for the deployment environment (prod, dev, staging, uat).
-4. **Skip** — prints the commands you can run later.
-
-Whichever branch you pick, the wizard prints the exact commands you need and
-exits. They name the binary **as you invoked it**, so they paste as-is even
-before you have renamed the download.
-
-### When the configuration declares a service account
-
-The order changes, and the wizard says so. Installing comes first:
+From the directory that holds the download:
 
 ```powershell
-hortval install -f <the file the wizard wrote>
+.\hortval.exe install
 ```
 
-It copies that file into the data directory, from where the service — and your
-own commands, without `-f` — will read it. See
-[Installation](installation.md#windows-service).
+It needs a console to answer in: with redirected input it refuses rather than
+take the defaults. Press Enter to accept the default shown in `[brackets]`.
 
-Then the licence, and this part matters: it runs **under the service account**,
-never as you, even from an elevated console. Running it as yourself records
-*you* as the installation's expected identity, and the service is then refused
-when it starts.
+## The questions
 
-## Reproduce a setup
+In the order they come, with what was answered on a test machine (domain
+`lab.local`, CA `PKI\LAB-RootCA`):
 
-The wizard's output is the artefact: `config.yml` is plain YAML, so keeping a
-setup reproducible means keeping that file. Copy it to the next machine, edit
-the handful of values that differ — the listen address, the public URLs, the
-database path — and `serve`. There is nothing to replay, and nothing that can
-drift from what the server actually reads.
+| question | answered | what it decides |
+|---|---|---|
+| Listen address | `[:443]` (default) | where the server listens |
+| Public URL(s) as seen by ACME clients | `https://t0-core.lab.local` | the name in the server's own certificate and in every URL it hands out. Clients use `<this URL>/acme/directory` |
+| Working directory | `[%CONFIGDIR%/workdir]` (default) | where the database and runtime files go, relative to the installed configuration |
+| Authority name | `[ca1]` (default) | the identifier of the CA in the configuration |
+| PKI authority backend | `2) adcs` | Microsoft ADCS. `fake` is a built-in test PKI, not for production |
+| ADCS connector | `1) adcs` (default) | the in-process connector |
+| ADCS CA name | `PKI\LAB-RootCA` | the wizard then lists the templates this CA publishes |
+| Template | the number of the server template | the wizard checks it at once (see below) |
+| Disable CA-side revocation? | `[y/N]` (default No) | No: a revocation through ACME is also made at the CA (needs the *Issue and Manage Certificates* right) |
+| Zone #1 — DNS name | `[lab.local]` (default) | the DNS zone certificates may be issued for. Add more zones at the next prompt |
+| Max subdomain depth | `[2]` (default) | how deep under the zone a name may be; the wizard prints examples |
+| Wildcards | `1) None` (default) | whether `*.` names are allowed |
+| Resolved-IP allow CIDR list | default private ranges | the addresses a validated name may resolve to |
+| Allow clientAuth in client CSRs? | `[y/N]` (default No) | leave No. acme.sh is then run with `--extended-key-usage serverAuth` (see [acme.sh](../clients/acme-sh.md)) |
+| How should Hortval obtain its own TLS certificate? | `1) pki` (default) | the server's HTTPS certificate is issued by the same CA. Every ACME client must then trust that CA's root |
+| Plan sizing: authorities, client servers, database | defaults (1, up to 25, `sqlite`) | each answer names the smallest plan that allows it; the database answer is the one used |
+| SQLite directory | `[%WORKDIR%/db.sqlite]` (default) | where the SQLite database goes |
+| Licensing — what do you want to do now? | `1) Open a 7-day cold-start window now` | the server can run for 7 days without a licence. The other choices install a `.lic` file, register a `CRT-…` key, or do nothing yet |
+| Account the Windows services run under | `1) A group-managed account (gMSA)`, then `LAB\gmsa-t0core$` | the identity of the installation. Later commands run as it |
+| Group allowed to start the services | `LAB\Hortval-Operators` | its members can start and stop the services and run Hortval commands as the service account. Never a broad group such as Domain Users |
+| Data directory | `1) C:\ProgramData\hortval` (default) | where the configuration, the database, the audit log and the logs go |
+| How does this server reach the Hortval licence backend? | `1) Directly over HTTPS` (default) | a proxy, or no access at all (each licence renewal is then a file you install) |
 
-## When to use the wizard vs. write YAML by hand
+Right after the template, the wizard reads the CA and the template, as you:
 
-The wizard covers the common cases: one authority, a few DNS zones, a
-straightforward TLS bundle, sqlite or a basic postgres/SQL Server.
+```
+  [OK] CA "PKI\LAB-RootCA" reachable
+  [OK] template "ACME-Template-Server" is published
+  [OK] template requires ECDSA P-256 exactly
+  note: enrollment rights are not checked here — they belong to the service
+        account, asked further down. `hortval install` checks them as that account.
+```
 
-If your deployment is more exotic — multiple authorities with bindings,
-several DNS validation profiles, fine-tuned rate limits, a custom audit log
-location — start from the wizard's output and edit by hand from there. The
-[Minimal configuration](minimal-configuration.md) and reference pages cover
-every field.
+The key the template requires becomes the key of the server's own certificate.
+
+## What it does next
+
+Without another question, it:
+
+1. writes the configuration and checks it with the same validator as
+   `hortval validate`;
+2. copies the binary to `C:\Program Files\Hortval\hortval.exe` and the
+   configuration to `C:\ProgramData\hortval\config.yml`;
+3. creates the data tree with its rights, and registers two services: `hortval`,
+   which serves, and `hortval-ctrl`, which runs one command at a time for the
+   service account and stops;
+4. creates the database, opens the cold-start window, and prints the
+   **installation key**, the number the licence portal asks for;
+5. checks, **as the service account**, that it can work on this machine and
+   enroll on the template;
+6. arms the start at boot, and removes its working copy of the configuration:
+   `C:\ProgramData\hortval\config.yml` is the one the service reads.
+
+The run ends with the state of the installation:
+
+```
+done          : boot-arming      hortval now starts on its own at boot, delayed
+...
+configuration : C:\ProgramData\hortval\config.yml
+service       : hortval
+state         : STOPPED
+runs as       : LAB\gmsa-t0core$
+...
+installation  : INST-YSAYB4-56M3G7-H849VK-N50RFN-5888CQ
+                recorded on T0-CORE, for S-1-5-21-1392218957-823177774-536599661-1106
+removed       : config-20261110T175518Z.yml — it was this command's working copy.
+                C:\ProgramData\hortval\config.yml is the configuration this installation uses.
+```
+
+The service is **not started**: it starts at the next boot, or when you start it.
+The exit code is `0`.
+
+To keep a copy of the configuration the questions composed, name it with
+`-o <path>`: that file is yours and stays.
+
+## Start the server
+
+`hortval` is not on the `PATH`; use the full path:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" start
+```
+
+`start` follows the boot and ends with:
+
+```
+hortval is running.
+```
+
+Check it at any time with `status`, which returns `0` when the service runs and
+`6` when it is stopped:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" status
+```
+
+```
+service       : hortval
+state         : RUNNING
+...
+licence       : none
+cold-start    : open until 2026-11-17 17:58 UTC (plan free)
+```
+
+## Register the licence
+
+Within the 7 days, register the installation with the key from your account
+portal:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" license register --env prod CRT-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX
+```
+
+The service can stay running. See [License](license.md) for the other ways
+(`.lic` file, air-gapped).
+
+## Then
+
+- Deploy the CA's **root certificate** to the trust store of every ACME client.
+- Issue a first certificate: [First certificate](first-certificate.md).
+
+## `hortval init`
+
+`hortval init` asks the configuration questions and only writes the file: it
+installs nothing. Use it to prepare a configuration on one machine, review it,
+then install it elsewhere with `hortval install -f <file>`.

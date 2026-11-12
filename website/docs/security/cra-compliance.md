@@ -67,7 +67,7 @@ These are not plans. Each links to the page that documents it.
 | **Vulnerability scanning** of dependencies (`govulncheck`), continuous, not per-release | [Dependencies & SBOM](dependencies.md) |
 | **Signed releases** — Authenticode on Windows, published checksums, and a documented verification procedure | [Verifying release binaries](verifying-binaries.md) |
 | **Documented outbound connections** — one destination in online mode, none in offline mode | [Outbound connections](outbound-connections.md) |
-| **Tamper-evident audit log** — HMAC chain, offline verification with `hortval audit verify` | [Audit log](../administration/audit.md) |
+| **Tamper-evident audit log** — every line signed and chained to the one before it; `hortval audit verify` checks it, and checks a copy without the database | [Audit log](../administration/audit.md) |
 | **No default credentials** — nothing ships with a preset password, key or account | [Hardening](hardening.md) |
 | **Deployment hardening guidance** and the Hortval ↔ ADCS responsibility split | [Hardening](hardening.md) |
 | **Recurring security reviews** of the codebase, on a repeating cadence rather than a one-off audit | this page |

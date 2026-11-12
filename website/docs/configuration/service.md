@@ -7,7 +7,9 @@ title: Windows Services
 
 Hortval runs as a Windows service. The installer registers **two** of them under the same account: the resident service that answers ACME, and a *control* service that exists so administrative commands run under that account rather than under whoever typed them.
 
-The `service:` section tells the installer what to register, and who may start it. It is **Windows only** — there is no service manager elsewhere, and `serve` never reads this section. The whole section is optional: an installation upgraded from 0.9.5 has none of it, and nothing is claimed or rewritten on its behalf.
+The `service:` section tells the installer what to register, and who may start it. It is **Windows only** — there is no service manager elsewhere. Without `service.account`, nothing is registered and every command runs in the console, under the account that typed it.
+
+To start, stop and check the services day to day, see [Start, stop, status](../administration/start-stop-status.md).
 
 ```yaml
 service:
@@ -22,8 +24,10 @@ service:
 | `account` | none | the account both services run under — the **name** only |
 | `name` | `hortval` | the resident service |
 | `ctrl-name` | `hortval-ctrl` | the control service, one registration for every command |
-| `operators` | none | the **SID** of the group allowed to **start** the services. Since 0.9.6; put the group's name in the comment beside it |
-| `adcs-preflight` | `boot` | when Hortval may run `certutil.exe` to read your CA and your certificate template. Since 0.9.6 — see below |
+| `operators` | none | the **SID** of the group that runs the installation: start, stop, and every Hortval command. Put the group's name in the comment beside it |
+| `admins` | none | the **SID** of the group that also owns the binary. Same form as `operators` |
+| `auditors` | none | the **SID** of the group that reads the evidence and nothing else. Same form as `operators` |
+| `adcs-preflight` | `boot` | when Hortval may run `certutil.exe` to read your CA and your certificate template — see below |
 
 ## adcs-preflight: when certutil may run
 
@@ -95,7 +99,7 @@ The two names must differ. Hortval refuses a configuration where they collide �
 
 Leave it out and the service manager's own default applies: **administrators only**. That default grants the right to start a service to no broad principal at all, so without this key an operator must be a machine administrator.
 
-Naming a group is what makes the non-administrator model work. The installer then grants that group the right to start, query and — on the resident service — stop the two services.
+Naming a group is what makes the non-administrator model work. The installer then grants that group the right to start, stop and query **both** services. `service.operators` requires `service.account`: without a service there is nothing to grant it on, and `hortval validate` refuses the configuration.
 
 ### The value is a SID, and the name goes in the comment
 
@@ -163,3 +167,105 @@ Starting a service requires a local token, so members of the operators group nee
 ```
 
 **Hortval does not grant that right**, and that is deliberate. *Who may log on to this server* is not *who may start this service*; the first is an organisational decision, and taking it silently on your behalf would widen a privilege well beyond what installing a certificate service implies. Grant it yourself, to the same group, through Group Policy or local security policy.
+
+## `admins` and `auditors` — two more groups
+
+```yaml
+service:
+  account: 'LAB\gmsa-hortval$'
+  operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
+  admins: 'S-1-5-21-1392218957-823177774-536599661-1112'      # LAB\Hortval-Admins
+  auditors: 'S-1-5-21-1392218957-823177774-536599661-1113'    # LAB\Hortval-Auditors
+```
+
+Both keys take a SID with the name in the comment, exactly like `operators`, and
+the same broad principals are refused. Each is optional.
+
+| | operators | admins | auditors |
+|---|---|---|---|
+| start and stop both services | yes | yes | no |
+| run Hortval commands through the control service | yes | yes | no |
+| change the configuration (`config.yml` directory) | yes | yes | no |
+| read the audit trail, the logs, the state directory | yes, and write | yes, and write | **read only** |
+| replace the installed binary (`C:\Program Files\Hortval`) | no | **yes** | no |
+| open a private key | no | yes | no |
+
+`admins` is not the machine's Administrators group: it is the group that owns
+*this installation*, and it may update its binary without being a machine
+administrator. The machine's administrators and `SYSTEM` keep full access
+everywhere.
+
+`auditors` separates reading the trail from being able to switch it off: an
+operator can edit `audit.enabled`, an auditor cannot. Its members check the trail
+from the files, with `hortval audit verify -dir <directory> -trust <fingerprint>`
+— see [Who may verify](../administration/audit.md#who-may-verify).
+
+A name instead of a SID is refused with the command that resolves it:
+
+```
+service.auditors: LAB\Hortval-Auditors is a name, and this key takes a SID — the server must not ask the directory at startup.
+```
+
+## Commands run as the service account
+
+With `service.account` declared, a Hortval command that reads or changes the
+installation does not run under the account that typed it. The console hands it
+to the **control service** (`ctrl-name`), which runs that one command under the
+service account and stops; the output and the exit code come back to your
+console. Being stopped is the control service's normal state.
+
+| Run through the control service | Run in your console |
+|---|---|
+| `license install`, `register`, `refresh`, `acknowledge-degraded`, `force-grace` | `install`, `uninstall` |
+| `cold-start init`, `extend`, `switch`, `status` | `init`, `validate` |
+| `migrate` | `start`, `stop`, `status` (its database half goes through the control service) |
+| `backup create` — the file is written by the service account | `backup verify` |
+| `audit verify`, `list-servers`, `keys`, `rotate-key`, `revoke-key` | every `service` sub-command |
+| `node join`, `rename` | `version` |
+| `diag`, `adcs check` | |
+
+Only one command runs at a time. Two exit codes belong to this hand-over, on
+every command of the left column:
+
+| Exit | Meaning |
+|---|---|
+| `69` | the command did not run: handing it to the control service failed |
+| `72` | this binary is not the one the control service runs, so nothing was handed over. Run the binary the service was registered with |
+
+Any other code is the command's own. The codes of `start` and `stop` are on
+[Start, stop, status](../administration/start-stop-status.md).
+
+### Interrupting a command
+
+The command runs in the control service, so the only way to interrupt it is to
+stop that service. **Ctrl+C asks first**:
+
+```
+You asked to interrupt. The only way to do that is to STOP hortval-ctrl,
+which ends the command it is running — there is nothing to leave in the
+background, the work happens in that service.
+
+Stop it? [y/N] (Ctrl+C again to stop without answering)
+```
+
+`y` stops it; a second Ctrl+C stops it without answering; anything else carries
+on, and the next Ctrl+C asks again. With no console to ask on — a script — Ctrl+C
+stops it at once. What the command had already done stays done.
+
+From another console, `hortval service cancel` interrupts the command the control
+service is running. It needs no elevation for members of `operators` or
+`admins`:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" service cancel
+```
+
+Interrupting a `migrate` leaves the schema half-applied, so it is refused unless
+you add `--force`.
+
+| Exit | Meaning |
+|---|---|
+| `0` | the command is interrupted — or none was running |
+| `1` | refused: nothing is registered under that name, the configuration could not be read, or stopping failed |
+| `2` | bad invocation |
+| `3` | the command running is a `migrate`; `--force` overrides |

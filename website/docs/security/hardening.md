@@ -105,7 +105,10 @@ run on it.
 
 ## Enforced entirely by Hortval (for reference)
 
-Handled in Hortval code, no operator action needed:
+Handled in Hortval code, no operator action needed. These rules apply to the
+**request** Hortval forwards to the CA; what the issued certificate carries is
+decided by the certificate template (see
+[Extended Key Usage on the issued certificate](#extended-key-usage-on-the-issued-certificate-incl-esc3)):
 
 - Subject validation: only empty or `CN=<dns>` accepted
 - SAN validation: DNS names only — no otherName/UPN/email/IP/URI

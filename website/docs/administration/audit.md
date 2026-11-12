@@ -125,9 +125,11 @@ not repeated here.
 | Event | When | Details |
 |---|---|---|
 | `order.create` | A new order is accepted and persisted. | `order_id`, `dns_names` (canonical: lowercased, sorted, deduped, wildcards preserved) |
+| `order.reuse` | An identical `newOrder` received the pending order of the same account instead of a new one (see [Order reuse](../configuration/rate-limiting.md#order-reuse)). | `order_id`, `dns_names` |
 | `order.finalize` | A `finalize` request has been accepted and the issuance job is enqueued. Represents the client's accepted finalize, not the actual cert issuance. | `order_id`, `policy_id`, `dns_names` |
 | `order.invalid` | An order transitions to `invalid`. Emitted at most once per order — retries do not duplicate the event. The free-form `reason` field on the line carries the failure message. | `order_id`, `source`: `"challenge"` or `"pki"` |
-| `authorization.validate` | An authorization transitions to `valid` (`decision: allow`) or `invalid` (`decision: deny`). Deny is emitted only when the authorization actually flips to invalid (i.e. all challenges of that authz failed). | `authz_id`, `identifier`, `chall_type` |
+| `authorization.validate` | An authorization transitions to `valid` (`decision: allow`) or `invalid` (`decision: deny`). Deny is emitted when the authorization flips to invalid: the first attempted challenge that fails decides it, whatever its other challenges. | `authz_id`, `identifier`, `chall_type` |
+| `authorization.deactivate` | The client gave up a pending or valid authorization (RFC 8555 §7.5.2). Its order goes `invalid` with it when that order was `pending` or `ready`; a `processing` or `valid` order is not touched. | `authz_id`, `identifier`, `order_id` |
 | `challenge.validate` | A challenge succeeds. **Failures are not recorded per challenge** — they would be too noisy. The chain "these challenges passed → this cert was issued" remains reconstructible from the order, authorization, and certificate events. | `chall_id`, `chall_type`, `identifier`, `authz_id` |
 
 ### Certificate events

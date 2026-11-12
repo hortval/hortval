@@ -297,7 +297,7 @@ the license on every new order:
   for the same canonical FQDN set already covered by an active certificate
   for that account. This guarantees existing clients keep functioning while
   you fix your configuration.
-- **New certificates are refused** with HTTP 403 and an audit log entry
+- **New certificates are refused** with HTTP 403 and an audit trail entry
   (`license.deny`) when:
   - The active database driver is not allowed by the plan.
   - The number of declared authorities exceeds `MaxCAs`.
@@ -306,7 +306,7 @@ the license on every new order:
 
 The audit event includes the reason, the account identifier, the source IP,
 and a `details` payload describing the limit that fired. See the
-[Audit log page](audit.md) for how to query and verify the audit chain.
+[audit trail page](audit.md) for how to query and verify the audit chain.
 
 ## Reasons reference
 
@@ -319,31 +319,37 @@ and a `details` payload describing the limit that fired. See the
 
 ## Audit events
 
-Every license-enforcement decision is recorded in the [audit log](audit.md)
-so that compliance and forensic review can reconstruct what happened
-without relying on operator memory or rotated stdout logs. The following
-events are emitted:
+License decisions are recorded in the [audit trail](audit.md). **Only the
+running server writes the trail.** The commands that change the licence or the
+cold-start window — `license install`, `license register`, `license refresh`,
+`license acknowledge-degraded`, `license force-grace`, `cold-start init`,
+`cold-start extend`, `cold-start switch` — write nothing to it; a refusal from
+one of them is printed by the command. Their effect is recorded by the server:
+the state in force at each start, in `license.boot`, and each change it observes
+while it runs.
 
 | Event | When | Decision | Key details |
 |---|---|---|---|
-| `license.boot_refused` | The server refused to start. Emitted with one of several reasons: a configuration degraded against a valid license with no acknowledgement, a cold-start window that has elapsed, a cold-start plan mismatch, or "no license and no cold-start window" on a fresh install. | `deny` | `reason`, `reasons` (when degraded), `plan` / `driver` / `configured_cas` (when cold-start) |
-| `license.boot_degraded` | The server started in degraded mode against a valid acknowledgement. One event per boot. | `allow` (`reason=ack_active`) | `reasons`, `hash`, `acknowledged_at` |
-| `license.acknowledge` | An operator ran `hortval license acknowledge-degraded`. | `allow` (`reason=operator_ack`) | `reasons`, `hash`, `hostname` |
-| `license.install_rejected` | `hortval license install` or `... register` refused to persist a new license because its entitlements do not match the running configuration. The `--force` flag overrides this refusal. | `deny` (`reason=config_mismatch`) | `source`, `plan`, `driver`, `configured_cas`, `reasons` |
-| `license.refresh_rejected` | A refreshed license was rejected because it does not match the running configuration. Emitted both for the manual `hortval license refresh` path and for the watcher's online auto-refresh path; the `source` field distinguishes them. | `deny` (`reason=config_mismatch`) | `source` (`cli` or `watcher`), `plan`, `driver`, `configured_cas`, `reasons` |
-| `license.installation_mismatch` | A stored license is bound to a different installation than this one. The server refuses to use it. | `deny` (`reason=installation_key_mismatch`) | `license_key`, `installation_key` |
-| `license.force_grace` | An operator consumed a force-grace window via `hortval license force-grace --confirm`. | `allow` (`reason=operator_forced`) | `state`, `expires_at`, `cap_at` |
-| `license.force_grace_boot` | The server booted under an active force-grace window. One event per boot. | `allow` (`reason=force_grace_active`) | `state`, `expires_at` |
-| `license.force_grace_expired` | The active force-grace window elapsed mid-run; the server is stopping. | `deny` (`reason=force_grace_window_elapsed`) | `expired_at` |
-| `license.deny` | A new order was refused at runtime because of a license limit. One event per refused request. | `deny` (`reason` = the failing limit) | `reasons` and the offending values (driver, current count, max, etc.) |
-| `license.change` | The license state transitioned (`valid` ↔ `grace` ↔ `expired` ↔ `revoked` ↔ `no_license`). | `allow` | `from`, `to` |
-| `cold_start.init` | An operator ran `hortval cold-start init --plan=<plan>` and the window opened. | `allow` (`reason=operator_init`) | `plan`, `expires_at`, `installation_key` |
-| `cold_start.init_rejected` | `cold-start init` was refused because the configuration does not match the chosen plan. | `deny` (`reason=config_mismatch`) | `plan`, `driver`, `configured_cas`, `reasons` |
-| `cold_start.extend` | An operator opened a new 7-day window via `hortval cold-start extend --confirm`. | `allow` (`reason=operator_extend`) | `plan`, `anchor`, `cap_at`, `expires_at` |
+| `license.boot` | The server started and serves. One event per start: what is in force. | `allow` | `mode` (`real_license`, `cold_start` or `force_grace`), `plan`, and `license_key` and `expires_at`, or `window_expires_at` in cold start, or `force_grace_until` |
+| `license.boot_refused` | The server refused to start: a configuration degraded against the licence with no acknowledgement, a cold-start window that has elapsed, a cold-start plan the configuration does not fit, no licence and no cold-start window, or an expired or retired licence past its grace. | `deny` (`reason` names which) | `reasons` (when degraded), `plan` / `driver` / `configured_cas` (cold-start mismatch) |
+| `license.boot_degraded` | The server started in degraded mode, under a valid acknowledgement. One event per start. | `allow` (`reason=ack_active`) | `reasons`, `hash`, `acknowledged_at` |
+| `license.installation_mismatch` | The stored licence is bound to another installation. The server refuses to use it. | `deny` (`reason=installation_key_mismatch`) | `license_key`, `installation_key` |
+| `license.change` | The licence state changed while the server runs (`valid`, `grace`, `expired`, `revoked`, `no_license`…). | the new state | `prev`, `next` |
+| `license.refresh_rejected` | The automatic online refresh fetched a licence that does not fit the running configuration, and kept the current one. | `deny` (`reason=config_mismatch`) | `source` (`watcher`), `plan`, `driver`, `configured_cas`, `reasons` |
+| `license.retired_detected` | The portal reports the licence as retired; the retired grace window starts. | `allow` (`reason=portal_status`) | `status`, `status_at` |
+| `license.retired_expired` | The retired grace window elapsed while the server runs; it stops. | `deny` (`reason=retired_grace_window_elapsed`) | `status_at` |
+| `license.force_grace_boot` | The server started under an active force-grace window. One event per start. | `allow` (`reason=force_grace_active`) | `state`, `expires_at` |
+| `license.force_grace_expired` | The force-grace window elapsed while the server runs; it stops. | `deny` (`reason=force_grace_window_elapsed`) | `expired_at` |
+| `license.deny` | A new order was refused because of a licence limit. One event per refused request. | `deny` (`reason` = the failing limit) | `reasons` and the offending values (driver, current count, max…) |
+| `cold_start.change` | The cold-start window changed: opened, extended, switched to another plan, or cleared by a licence. `reason=observed` while the server runs, `observed_at_boot` for a change made while it was stopped. | `allow`, or `cleared` when the window is gone | `from_plan`, `from_expires_at`, `to_plan`, `to_expires_at` |
+
+The window is observed, not announced by the command: a change made by any
+means — including directly in the database — produces a `cold_start.change`
+line.
 
 The audit trail is tamper-evident: each line is signed, chained to the one
 before it, and the first is anchored on the installation identifier. Use `hortval audit verify` to validate it. See the
-[Audit log page](audit.md) for the file format and rotation behaviour.
+[audit trail page](audit.md) for the file format and rotation behaviour.
 
 ## Example acknowledgement output
 
