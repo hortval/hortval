@@ -52,3 +52,11 @@ At start, Caddy creates an ACME account on Hortval and validates the name with H
 The certificate is issued by your ADCS CA, with the name in the Subject Alternative Name and the EKU of your ADCS template. Caddy's default key is ECDSA P-256.
 
 Caddy reads Hortval's renewal information (`got renewal info` above) and renews within the window Hortval suggests. See [Renewal Information](../configuration/renewal-info.md).
+
+On a Hortval database that is new — a reinstallation — the account Caddy stored is unknown. Caddy registers a new one by itself; nothing is needed. Its log says so, the first attempt may fail, and the retry a minute later issues:
+
+```
+{"level":"warn","logger":"http","msg":"ACME account does not exist on server; attempting to recreate",...}
+{"level":"info","logger":"http","msg":"new ACME account registered","contact":["mailto:"],"status":"valid"}
+{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"t0-core.lab.local","issuer":"t0-core.lab.local:9443-acme-directory"}
+```

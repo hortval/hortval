@@ -63,9 +63,25 @@ account its service will run under:
 hortval node join -f <config>
 ```
 
-It records this machine in the installation the database holds. Without it, the
-standby refuses to start with `This server is not part of this installation.`
-A second run has nothing to do and returns `0`.
+It records this machine in the installation the database holds, and returns `0`:
+
+```
+This node joined installation INST-QDTGXM-MSHCQD-T558TD-06MCNX-EYSF3G.
+Recorded expected account: uid:0
+Recorded expected host:    client
+```
+
+Without it, the standby refuses to start (exit `1`):
+
+```
+Refusing to start.
+
+This server has never been attached to installation INST-QDTGXM-MSHCQD-T558TD-06MCNX-EYSF3G, which owns the database it is configured to use.
+```
+
+Joining is done once: on a node that has already joined, `node join` refuses
+and returns `1` (`this working directory already belongs to an installation`).
+`hortval audit list-servers -f <config>` then lists both nodes.
 
 Switchover procedure:
 

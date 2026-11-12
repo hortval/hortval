@@ -41,7 +41,7 @@ you stop it.
 | `69` | the service never started, never reported, or Windows refused the start |
 | `70` | nothing was attempted: it was already running |
 | `71` | it stopped watching before it said how the start went |
-| `72` | this binary is not the one the service runs: run the binary the service was registered with |
+| `72` | this binary is not the one the service runs: run the binary the service was registered with, or put this one in its place ([Replacing an installed binary](../upgrading.md#replacing-an-installed-binary)) |
 
 On a service that is already running:
 

@@ -167,6 +167,27 @@ The renewal settings are stored in `/etc/letsencrypt/renewal/<name>.conf`, with 
 
 A `--standalone` renewal binds port 80 like the first issuance. If a web server holds port 80, the renewal fails with `Could not bind TCP port 80`: issue that certificate with `--webroot` instead.
 
+## When Hortval no longer knows the account
+
+On a Hortval database that is new — a reinstallation — the account certbot
+stored is unknown, and every request fails:
+
+```
+Failed to renew certificate acct-test with error: urn:ietf:params:acme:error:accountDoesNotExist :: The request specified an account that does not exist :: this account does not exist on this server: remove the local account and register again
+```
+
+`certbot register` refuses while the local account exists (`There is an
+existing account; registration of a duplicate account with this command is
+currently unsupported.`). Remove the local account for that server, and the
+`account =` line of each certificate's renewal file, then renew: certbot
+registers a new account.
+
+```bash
+rm -rf "/etc/letsencrypt/accounts/t0-core.lab.local:9443"
+sed -i '/^account = /d' /etc/letsencrypt/renewal/acct-test.conf
+certbot renew --cert-name acct-test --force-renewal
+```
+
 ## Revocation
 
 ```bash

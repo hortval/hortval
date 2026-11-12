@@ -85,18 +85,18 @@ the drain at the old window.
 After changing either, realign the window from an elevated console:
 
 ```powershell
-hortval service preshutdown -f C:\ProgramData\hortval\config.yml --set
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown --set
 ```
 
-It reads the new budget from that configuration, names the service the
-configuration names, and computes the margin itself — there is nothing to type
+It reads the new budget from the installed configuration, names the service it
+names, and computes the margin itself — there is nothing to type
 twice and nothing to work out.
 
 Without `--set` it reads and changes nothing, which is also how you learn what
 the default is on a given machine:
 
 ```powershell
-hortval service preshutdown -f C:\ProgramData\hortval\config.yml
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown
 ```
 :::
 

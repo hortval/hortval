@@ -153,6 +153,21 @@ acme.sh --renew -d app.corp.internal --ecc
 
 `--ecc` names the ECDSA certificate (the default key). Without it, acme.sh looks for an RSA certificate of that name.
 
+## When Hortval no longer knows the account
+
+On a Hortval database that is new — a reinstallation — the account acme.sh
+stored is unknown:
+
+```
+Error creating new order. Le_OrderFinalize not found. {"detail":"this account does not exist on this server: remove the local account and register again","status":400,"type":"urn:ietf:params:acme:error:accountDoesNotExist"}
+```
+
+Register again with the same key, then issue or renew as usual:
+
+```bash
+~/.acme.sh/acme.sh --register-account --server https://t0-core.lab.local:9443/acme/directory
+```
+
 ## Revocation
 
 ```bash

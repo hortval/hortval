@@ -472,13 +472,17 @@ DNS-01 record is placed by hand, the client must answer within that time.
 Back up before the upgrade: going back is restoring the 0.9.5 side, not
 undoing what 0.9.6 did.
 
-- **The configuration.** 0.9.5 refuses `database.dir`, `audit.dir`, `logs.dir`
-  and `state-dir` as unknown keys. Keep your 0.9.5 configuration and run 0.9.5
-  with it.
+- **The configuration.** 0.9.5 refuses `database.dir`, `audit.dir`, `logs.dir`,
+  `state-dir` and an authority's `signature:` block as unknown keys
+  (`root.authorities[0].signature: unknown field`). Keep your 0.9.5
+  configuration and run 0.9.5 with it.
 - **The SQLite database.** It is now the file inside `database.dir`
   (`<workdir>/db.sqlite/db.sqlite` by default). Point the 0.9.5 `database.path`
-  at that file, or move the three files back. Every migration 0.9.6 applies is
-  additive.
+  at that file, or move the three files back. 0.9.5 starts on it and says so:
+
+  ```
+  ACME: the database is ahead of this binary, but every version above it declares an older binary may run — v2:revertcompat
+  ```
 - **The licence.** 0.9.5 reads the licence as it stood when 0.9.6 first started.
   A licence installed or renewed under 0.9.6 is not seen by 0.9.5.
 - **The audit trail.** 0.9.5 cannot read a trail written by 0.9.6. Keep the
@@ -490,7 +494,12 @@ undoing what 0.9.6 did.
 ## Replacing an installed binary
 
 `hortval install` refuses to replace an installed binary with a different one,
-and touches nothing.
+and touches nothing:
+
+```
+install: C:\ProgramData\hortval\workdir holds a complete installation and you are running dev, the last completed installation recorded dev.
+Replacing an installed product needs an update procedure, and there is none yet. Nothing has been touched.
+```
 
 To put another binary in place, keeping the configuration, the data and the
 licence, run from the **new** binary, in an elevated console:
@@ -500,9 +509,30 @@ licence, run from the **new** binary, in an elevated console:
 .\hortval.exe install -f C:\ProgramData\hortval\config.yml
 ```
 
-The first removes the services and the installed binary. The second copies the
-new binary and registers the services again on the same data. A service account
-with a password asks for it again; a gMSA does not.
+The first stops the server, letting the work in flight finish, then removes the
+services and the installed binary:
+
+```
+removed       : services         stopped hortval and hortval-ctrl, allowing 45s to drain, then deleted them
+removed       : binary           removed C:\Program Files\Hortval\hortval.exe
+removed       : bin-dir          removed C:\Program Files\Hortval and its install record
+```
+
+The second copies the new binary and registers the services again on the same
+data. The installation key, the licence and a cold-start window are kept:
+
+```
+done          : binary           copied this binary to C:\Program Files\Hortval\hortval.exe
+ok            : config           C:\ProgramData\hortval\config.yml already holds the same bytes
+done          : services         registered hortval and hortval-ctrl as LAB\gmsa-t0core$
+...
+installation  : INST-NT8TYB-MVRGN1-FR9R37-CKXTCA-PBNBZW
+cold-start    : nothing to apply: a cold-start window is already open
+```
+
+The service is not started: run `start`. A service account with a password asks
+for it again; a gMSA does not. If the new binary carries a schema change, the
+start applies it as described in [After the upgrade](#after-the-upgrade).
 
 ## After the upgrade
 

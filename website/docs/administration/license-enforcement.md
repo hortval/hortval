@@ -341,7 +341,7 @@ while it runs.
 | `license.force_grace_boot` | The server started under an active force-grace window. One event per start. | `allow` (`reason=force_grace_active`) | `state`, `expires_at` |
 | `license.force_grace_expired` | The force-grace window elapsed while the server runs; it stops. | `deny` (`reason=force_grace_window_elapsed`) | `expired_at` |
 | `license.deny` | A new order was refused because of a licence limit. One event per refused request. | `deny` (`reason` = the failing limit) | `reasons` and the offending values (driver, current count, max…) |
-| `cold_start.change` | The cold-start window changed: opened, extended, switched to another plan, or cleared by a licence. `reason=observed` while the server runs, `observed_at_boot` for a change made while it was stopped. | `allow`, or `cleared` when the window is gone | `from_plan`, `from_expires_at`, `to_plan`, `to_expires_at` |
+| `cold_start.change` | The cold-start window changed: opened, extended, switched to another plan, or cleared by a licence, while the server runs (`reason=observed`). | `allow`, or `cleared` when the window is gone | `from_plan`, `from_expires_at`, `to_plan`, `to_expires_at` |
 
 The window is observed, not announced by the command: a change made by any
 means — including directly in the database — produces a `cold_start.change`

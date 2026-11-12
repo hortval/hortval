@@ -82,11 +82,11 @@ truncated write, a full destination volume or a network share that dropped
 halfway all produce a file that exists.
 :::
 
-:::note On an installation with a service account, the file is written by that account
-`backup create` is handed to the control service and runs under the account that
-owns the installation. `--output` must therefore be a path **that account** can
-write — a share or a drive reachable only by your own session produces a refusal
-that looks like a permission bug.
+:::note On an installation with a service account, your console writes the file
+`backup create` is handed to the control service, which reads the database under
+the service account and streams the copy back to your console. The file is
+written by **your** account and owned by it: `--output` must be a path you can
+write, and the service account needs no right on it.
 :::
 
 | Exit | Meaning |
@@ -199,9 +199,15 @@ start elsewhere refuses.
    the failed instance are no longer consistent with the restored database.
 5. Restore `server-certificate-cache/`, `server_id`, the state directory and
    (if applicable) `fakepki/` from the backup. Without `server_id` or
-   `identity.json` the first start refuses: the node is no longer attached to
-   the installation its database names, and the message asks for
-   `hortval node join`.
+   `identity.json` the first start refuses (exit `1`):
+
+   ```
+   Refusing to start.
+
+   This server has never been attached to installation INST-NT8TYB-MVRGN1-FR9R37-CKXTCA-PBNBZW, which owns the database it is configured to use.
+   ```
+
+   With the file put back from the backup, the start succeeds.
 6. Restore the audit directory, with every segment and `last.audit.json`.
 7. Start the service: `& "C:\Program Files\Hortval\hortval.exe" start`.
 8. Read the startup log to confirm the license, the schema and the first
@@ -236,7 +242,32 @@ rights. Declare the new account in `service.account` of the installed
 configuration, `C:\ProgramData\hortval\config.yml`, then, in an elevated console:
 
 ```powershell
+& "C:\Program Files\Hortval\hortval.exe" stop
 & "C:\Program Files\Hortval\hortval.exe" install -f C:\ProgramData\hortval\config.yml --override-service-account
+& "C:\Program Files\Hortval\hortval.exe" start
+```
+
+`install` refuses while the service runs. Without the flag it refuses with:
+
+```
+⚠ blocked     : declared-account this installation expects another account
+install: declared-account: this working directory belongs to an installation that expects another account.
+
+  it expects  : S-1-5-21-1392218957-823177774-536599661-1106
+  you declared: NT AUTHORITY\NetworkService (S-1-5-20)
+```
+
+With it, the installation keeps its key, and the checks run again as the new
+account:
+
+```
+done          : declared-account now expects NT AUTHORITY\NetworkService (S-1-5-20)
+done          : directories      re-posed the descriptors of 9 directories and of the files they hold
+done          : services         registered what was missing and aligned the rest on NT AUTHORITY\NetworkService
+done          : logon-right      granted SeServiceLogonRight to NT AUTHORITY\NetworkService
+...
+environment   : 9 of 9 checks on this machine pass for NetworkService (S-1-5-20), identified on network as LAB\T0-CORE$ (S-1-5-21-1392218957-823177774-536599661-1105). On the certificate authority: 4 of 4 pass
+installation  : INST-NT8TYB-MVRGN1-FR9R37-CKXTCA-PBNBZW
 ```
 
 `--override-service-account` re-points the installation at the account the

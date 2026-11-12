@@ -36,7 +36,7 @@ Omitting the `audit` block applies the defaults shown above.
 | Field | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Set to `false` to disable the audit writer entirely. No file is created and audit events are dropped silently. |
-| `dir` | `<configdir>/audit` | **Since 0.9.6.** The directory holding the trail. The trail is written as a series of files — *segments* — each named after the instant it was opened, with one small record, `last.audit.json`, published beside them. See below. |
+| `dir` | `<configdir>/audit` | The directory holding the trail. The trail is written as a series of files — *segments* — each named after the instant it was opened, with one small record, `last.audit.json`, published beside them. See below. |
 | `path` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
 | `rotate.max-size-mb` | `50` | Where a segment is cut **during a run**: Hortval closes the current one and opens the next once it exceeds this size. **Changed in v0.9.6** — it was `0`. Set `0` for no size-driven rotation, which gives one segment per run. Nothing is ever deleted either way. |
 
@@ -127,7 +127,7 @@ not repeated here.
 | `order.create` | A new order is accepted and persisted. | `order_id`, `dns_names` (canonical: lowercased, sorted, deduped, wildcards preserved) |
 | `order.reuse` | An identical `newOrder` received the pending order of the same account instead of a new one (see [Order reuse](../configuration/rate-limiting.md#order-reuse)). | `order_id`, `dns_names` |
 | `order.finalize` | A `finalize` request has been accepted and the issuance job is enqueued. Represents the client's accepted finalize, not the actual cert issuance. | `order_id`, `policy_id`, `dns_names` |
-| `order.invalid` | An order transitions to `invalid`. Emitted at most once per order — retries do not duplicate the event. The free-form `reason` field on the line carries the failure message. | `order_id`, `source`: `"challenge"` or `"pki"` |
+| `order.invalid` | An order transitions to `invalid`. It can appear once per failed authorization of the order: the first line dates the transition, the next ones repeat it. Each failure is also recorded once per name in `authorization.validate` (`deny`). The free-form `reason` field on the line carries the failure message. | `order_id`, `source`: `"challenge"` or `"pki"` |
 | `authorization.validate` | An authorization transitions to `valid` (`decision: allow`) or `invalid` (`decision: deny`). Deny is emitted when the authorization flips to invalid: the first attempted challenge that fails decides it, whatever its other challenges. | `authz_id`, `identifier`, `chall_type` |
 | `authorization.deactivate` | The client gave up a pending or valid authorization (RFC 8555 §7.5.2). Its order goes `invalid` with it when that order was `pending` or `ready`; a `processing` or `valid` order is not touched. | `authz_id`, `identifier`, `order_id` |
 | `challenge.validate` | A challenge succeeds. **Failures are not recorded per challenge** — they would be too noisy. The chain "these challenges passed → this cert was issued" remains reconstructible from the order, authorization, and certificate events. | `chall_id`, `chall_type`, `identifier`, `authz_id` |
@@ -153,7 +153,7 @@ parsing prose.
 
 | Event | When | Decision |
 |---|---|---|
-| `license.boot` | A start under a cold-start window records the plan it ran with. | `allow` |
+| `license.boot` | Each start records the licence mode it runs under: `real_license`, `cold_start` or `force_grace`. Under a cold-start window, also the plan and the end of the window. | `allow` |
 | `license.change` | The license state transitions between `valid`, `grace`, `expired`, `revoked` or `no_license`. The boot baseline is not emitted — only subsequent transitions are. | the new state |
 | `license.boot_degraded` | The server starts although the running configuration exceeds the license, an acknowledgement being on record. | `allow` |
 | `license.boot_refused` | A start is refused. The `reason` says which case: an expired license past its grace, an elapsed cold-start window, a cold-start plan that does not fit the configuration, or no license and no cold-start at all. | `deny` |
@@ -189,7 +189,7 @@ The trail is JSONL — one self-contained JSON object per line. Field order is
 fixed by the schema version (currently `"2"`).
 
 ```json
-{"ts":"2026-11-09T18:24:34.287Z","schema":"2","seq":6,"prev":"mNvjTgs5+m07CtsbM4ORU4h8QmaZ…","server_id":"442628aa-148d-44a5-8064-96f0d695b324","event":"license.boot","decision":"allow","reason":"cold_start","details":{"mode":"cold_start","plan":"free"},"sig":"z1pem5wzEEgyFTyR6h6EvUP8dO9HFibV…"}
+{"ts":"2026-11-12T06:12:20.117Z","schema":"2","seq":33,"prev":"HG9JyQvVxHwOTY9pBHnNxt98JPOl…","server_id":"d7964f69-6930-4160-b13a-621917f07e60","event":"license.boot","decision":"allow","reason":"cold_start","details":{"mode":"cold_start","plan":"free","window_expires_at":"2026-11-18T18:00:17Z"},"sig":"fmbX/is1o9fAW/mjYhZQdTbBtL63…"}
 ```
 
 | Field | Always present | Description |

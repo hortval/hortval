@@ -219,7 +219,7 @@ console. Being stopped is the control service's normal state.
 | `license install`, `register`, `refresh`, `acknowledge-degraded`, `force-grace` | `install`, `uninstall` |
 | `cold-start init`, `extend`, `switch`, `status` | `init`, `validate` |
 | `migrate` | `start`, `stop`, `status` (its database half goes through the control service) |
-| `backup create` — the file is written by the service account | `backup verify` |
+| `backup create` — the service account reads the database; your console writes the file, which your account owns | `backup verify` |
 | `audit verify`, `list-servers`, `keys`, `rotate-key`, `revoke-key` | every `service` sub-command |
 | `node join`, `rename` | `version` |
 | `diag`, `adcs check` | |
@@ -230,7 +230,7 @@ every command of the left column:
 | Exit | Meaning |
 |---|---|
 | `69` | the command did not run: handing it to the control service failed |
-| `72` | this binary is not the one the control service runs, so nothing was handed over. Run the binary the service was registered with |
+| `72` | this binary is not the one the control service runs, so nothing was handed over. Run the binary the service was registered with, or put this one in its place ([Replacing an installed binary](../upgrading.md#replacing-an-installed-binary)) |
 
 Any other code is the command's own. The codes of `start` and `stop` are on
 [Start, stop, status](../administration/start-stop-status.md).

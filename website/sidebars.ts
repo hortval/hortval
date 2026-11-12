@@ -38,20 +38,50 @@ const sidebars: SidebarsConfig = {
       label: 'Configuration',
       items: [
         'configuration/overview',
-        'configuration/server',
-        'configuration/tls',
-        'configuration/database',
-        'configuration/service',
-        'configuration/license',
-        'configuration/authorities',
-        'configuration/adcs',
-        'configuration/issuance-policies',
-        'configuration/policy-bindings',
-        'configuration/dns-profiles',
-        'configuration/acme',
-        'configuration/renewal-info',
-        'configuration/rate-limiting',
-        'configuration/workers',
+        {
+          type: 'category',
+          label: 'Server',
+          items: [
+            'configuration/server',
+            'configuration/tls',
+            'configuration/database',
+            'configuration/workers',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Service and licence',
+          items: [
+            'configuration/service',
+            'configuration/license',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Certificate authority',
+          items: [
+            'configuration/authorities',
+            'configuration/adcs',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'What may be issued',
+          items: [
+            'configuration/issuance-policies',
+            'configuration/policy-bindings',
+            'configuration/dns-profiles',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'ACME protocol',
+          items: [
+            'configuration/acme',
+            'configuration/renewal-info',
+            'configuration/rate-limiting',
+          ],
+        },
       ],
     },
     {

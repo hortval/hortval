@@ -63,8 +63,8 @@ Both fields accept Go duration syntax (`s`, `m`, `h`).
 ## The machine shutdown window
 
 On Windows, a machine shutdown gives the service a window of its own: the
-service's *preshutdown timeout*, stored in its registration. `hortval install`
-sets it from the installed configuration:
+service's *preshutdown timeout*, stored in its registration. What the
+configuration needs is:
 
 ```
 window = the longer of server.shutdown-timeout and (workers.drain-timeout + 5s), plus 10s
@@ -74,14 +74,40 @@ With the defaults, that is `30s + 5s + 10s` = **45 s**. The 5 s let the last
 job writes finish; the 10 s cover closing the audit trail, the database and the
 log.
 
-The window lives in the registration, not in `config.yml`. After changing either
-timeout, realign it from an elevated console:
+Read the current window:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown
+```
+
+```
+hortval: preshutdown timeout is 45s
+```
+
+The window lives in the registration, not in `config.yml`. `hortval install -f`
+raises it when the configuration needs more, and says so:
+
+```
+done          : preshutdown      a machine shutdown now leaves hortval 1m10s to drain
+```
+
+It never shortens a longer one:
+
+```
+ok            : preshutdown      a machine shutdown already leaves hortval 1m10s to drain, and 45s is what its budget needs
+```
+
+To set it to exactly what the installed configuration needs, in either
+direction, run from an elevated console:
 
 ```powershell
 & "C:\Program Files\Hortval\hortval.exe" service preshutdown --set
 ```
 
-Without `--set`, the command reads the current window and changes nothing. See
+```
+hortval: preshutdown timeout is 1m10s
+hortval: preshutdown timeout set to 45s
+``` See
 [Workers → Windows: a machine shutdown has its own budget](../configuration/workers.md#windows-a-machine-shutdown-has-its-own-budget).
 
 ## Tuning
@@ -101,6 +127,11 @@ An ACME request already being answered is allowed to finish, for up to
 `shutdown-timeout`. Challenge validation and PKI polling are jobs, bounded by
 `drain-timeout`. To cap how long one response may take, use
 `server.write-timeout` (default `30s`).
+
+A job that was queued but not yet started stays in the database and runs at the
+next start. A certificate finalized just before a stop is issued then. A client
+that was polling for it during the stop fails (certbot:
+`Connection refused`, exit `1`).
 
 ## Exit codes
 

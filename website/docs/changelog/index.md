@@ -207,6 +207,11 @@ title: Changelog
   `400 malformed` ("split it into smaller orders"), not with a `429` that invited
   the client to retry.
 
+- **An account the server does not know answered `400 badJWS`.** It now answers
+  `400 accountDoesNotExist` (RFC 8555 §7.3), which is what a client acts on: after
+  a reinstallation, Caddy registers a new account by itself; certbot, lego and
+  acme.sh need the gesture on their page.
+
 - **`finalize` on an order that is not `ready` answers `403 orderNotReady`** in
   every case (RFC 8555 §7.4). An order that was `processing`, `valid` or
   `invalid` answered `200`.

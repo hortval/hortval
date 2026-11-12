@@ -52,15 +52,21 @@ Cert + chain + key land under `/etc/lego/certificates/`:
 
 `lego` opens port 80 inside the process to answer the HTTP-01 challenge, then exits.
 
-lego keeps the account key under `--path`. If that key was never registered — an
-earlier run that failed before creating the account — lego asks Hortval for the
-account, gets `accountDoesNotExist`, and stops instead of creating it:
+lego keeps the account under `--path`, in `accounts/<host>_<port>/<email>/`. If
+Hortval does not know that account — an earlier run that failed before
+registering it, or a Hortval database that is new (a reinstallation) — lego
+stops instead of registering again:
 
 ```
-WARN  retry: acme: error: 400 :: urn:ietf:params:acme:error:accountDoesNotExist :: Account does not exist
+WARN  retry: acme: error: 400 :: urn:ietf:params:acme:error:accountDoesNotExist :: this account does not exist on this server: remove the local account and register again
 ```
 
-Remove `accounts/` under that path, or use another `--path`, and run it again. Port 80 must therefore be free at the moment of the call. On systems where another service holds port 80 permanently, see [HTTP-01 webroot](#http-01-webroot) below.
+Remove that account directory and run lego again: it registers a new account.
+
+```bash
+rm -rf /etc/lego/accounts/t0-core.lab.local_9443/ops@lab.local
+```
+ Port 80 must therefore be free at the moment of the call. On systems where another service holds port 80 permanently, see [HTTP-01 webroot](#http-01-webroot) below.
 
 ## HTTP-01 (webroot)
 
