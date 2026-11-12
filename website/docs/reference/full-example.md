@@ -5,13 +5,13 @@ title: Full Configuration Example
 
 # Full Configuration Example
 
-A complete configuration file with every available option. All optional fields are included with their default values or representative examples.
+A complete configuration file with every section. Optional fields are shown with their default value or a representative example; the file passes `hortval validate`.
 
 Comments indicate which fields are required, optional, or mode-specific.
 
 ```yaml
-# Base directory for runtime files (SQLite, TLS cache, logs).
-# Default: %ProgramData%\hortval (Windows) | /var/lib/hortval (Linux)
+# Base directory for runtime files (SQLite, TLS cache, node identity marker).
+# Required — there is no default.
 #
 # An absolute path of your platform works too. The %CONFIGDIR% form is used here
 # because it reads the same on both, and because a Windows path WITHOUT a drive
@@ -26,7 +26,7 @@ database:
   driver: sqlite          # sqlite | postgres | sqlserver
   dir: ""                 # SQLite only — the directory holding the database.
                           # Defaults to %WORKDIR%/db.sqlite; the file inside is
-                          # always db.sqlite. Was `path` until 0.9.5.
+                          # always db.sqlite.
   dsn: ""                 # PostgreSQL and SQL Server only — not accepted for
                           # SQLite
   ping-timeout-sec: 10
@@ -63,7 +63,7 @@ logs:
   # The directory holding the log; the file inside is always hortval.log.
   # Rotated segments are written beside it as
   # hortval.<UTC timestamp>Z.<discriminant>.log and are never renamed, so point
-  # log collectors at the directory. Was `file` until 0.9.5.
+  # log collectors at the directory. Default: %CONFIGDIR%/logs.
   dir: "%WORKDIR%/logs"
   rotate:
     max-size-mb: 100
@@ -107,7 +107,7 @@ tls-certificate-manager:
 # ── DNS Validation Profiles ───────────────────────────────────────────────────
 dns-validation-profiles:
   - name: internal-default
-    mode: local                        # local only (remote: not yet implemented)
+    mode: local                        # local is the only mode
     zones:
       - suffixes:
           - "corp.internal"
@@ -146,6 +146,9 @@ acme:
   # Off by default, and off is the safer posture: with it off, the only address
   # ever contacted is the one being validated.
   http-redirect-allow-other-address: false
+  # The URL of your certificate policy. Set, clients must agree to it to
+  # create an account. Empty: nothing announced, no agreement asked.
+  terms-of-service: ""
 
 # ── Authorities ───────────────────────────────────────────────────────────────
 authorities:
@@ -156,7 +159,7 @@ authorities:
       ca-name: "PKI\\LAB-RootCA"       # as shown by certutil -CA
       certificate-template: "ACME-Template-Server"
       default-timeout: 4m              # keep below workers.max-job-duration (default 5m)
-      # Taken from the Windows system directory by default (since 0.9.4).
+      # Taken from the Windows system directory by default.
       # Set these only to run a copy kept elsewhere, e.g. on a path carved out
       # of an EDR policy. adcs-cli connector only.
       # certreq-path: "C:\\Tools\\certreq.exe"
@@ -222,15 +225,13 @@ issuance-policies:
         - "P-384"
         - "P-521"          # required by ECDSA-SHA512 above
     # CSR Extended Key Usage whitelist. Default: serverAuth only.
-    # See SECURITY WARNING in configuration/issuance-policies.md before
-    # adding non-server purposes — back-end ADCS templates configured as
-    # "Supply in the request" will honor the CSR's EKU.
+    # This list filters the REQUEST. The EKU of the issued certificate comes
+    # from the ADCS template's Application Policies, whatever the CSR asks.
+    # See the security warning in configuration/issuance-policies.md.
     #
-    # clientAuth note: acme.sh's default OpenSSL template emits
-    # EKU=serverAuth,clientAuth. The CA/B Forum baseline forbids this
-    # combination on publicly-trusted certs from June 2026 onwards. Keep
-    # the entry below ONLY if you must support unmodified acme.sh; lego
-    # and certbot emit serverAuth only and don't need it. See
+    # clientAuth note: acme.sh asks for serverAuth and clientAuth unless it is
+    # run with --extended-key-usage serverAuth (see clients/acme-sh.md).
+    # certbot, lego and Caddy never ask for clientAuth. See
     # configuration/issuance-policies.md for the full discussion.
     # csr:
     #   allowed-extra-eku:
@@ -258,6 +259,8 @@ workers:
   base-backoff: 1s
   max-backoff: 2m
   queue-size: 16                       # defaults to value of workers
+  drain-timeout: 30s                   # how long running jobs may finish on stop
+  max-job-duration: 5m                 # default: lease x 10
 
 # ── Rate Limiting ─────────────────────────────────────────────────────────────
 # Omit this section entirely to apply the defaults shown below.
@@ -319,15 +322,47 @@ renewal-info:
 # Verify the chain with: hortval audit verify -f config.yml
 audit:
   enabled: true
-  dir: ""                              # The directory holding the audit log;
-                                       # the file inside is always audit.log.
-                                       # Empty → <configdir>/audit.
-                                       # Was `path` until 0.9.5.
+  dir: "%CONFIGDIR%/audit"             # The directory holding the trail: dated
+                                       # segments plus last.audit.json.
+                                       # Default: %CONFIGDIR%/audit.
   rotate:
     # Where a segment is cut DURING a run; 0 = no size-driven rotation, which
     # gives one segment per run — a start always opens a fresh one.
-    # External rotation (logrotate, Scheduled
-    # Task) on this file is NOT supported: it breaks the tamper-evident chain.
+    # Do not rotate or rename the segments from outside.
     # There is no max-backups here — Hortval never deletes an audit segment.
-    max-size-mb: 0
+    max-size-mb: 50
+
+# ── State ─────────────────────────────────────────────────────────────────────
+# What the installation records about itself (identity.json, version_history).
+state-dir: "%CONFIGDIR%/state"         # Default: %CONFIGDIR%/state
+
+# ── License ───────────────────────────────────────────────────────────────────
+# Omit this section to apply the defaults shown below.
+license:
+  offline: false                       # true: no outbound connection at all;
+                                       # each licence renewal is a file you install
+  # proxy-url: "http://proxy.corp.internal:3128"   # outbound HTTPS through a proxy
+  timeout: 30s                         # per online licence request
+
+# ── Windows services ──────────────────────────────────────────────────────────
+# Read by `hortval install`. Without `account`, Hortval registers no service.
+# See configuration/service.md.
+service:
+  account: 'LAB\gmsa-t0core$'        # gMSA, or a domain/local account
+  name: "hortval"                      # the service that serves ACME
+  ctrl-name: "hortval-ctrl"            # the control service
+  operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
+  admins: 'S-1-5-21-1392218957-823177774-536599661-1117'      # LAB\Hortval-Administrators
+  auditors: 'S-1-5-21-1392218957-823177774-536599661-1116'    # LAB\Hortval-Auditors
+  adcs-preflight: boot                 # boot | on-demand | never
+
+# ── Installer ─────────────────────────────────────────────────────────────────
+# Read by `hortval install` only: the server never reads it, and the installed
+# copy keeps it as written.
+# installer:
+#   data-dir: 'C:\ProgramData\hortval'       # same as --data-dir; absolute
+#   install-dir: 'C:\Program Files\Hortval'  # same as --install-dir; absolute
+#   cold-start-plan: free                      # free | starter | pro | enterprise
+#   license-key: CRT-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX  # registered online by install
+#   license-env: prod                          # prod | dev | staging | uat
 ```

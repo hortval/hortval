@@ -58,6 +58,7 @@ Legend: ✅ shipped · 🎯 next release in flight.
 | In-place upgrade (`hortval update`) and rollback to the previous binary (`hortval update --revert`) | 1.0 | All | Upgrade without uninstalling, and without typing the service account password again |
 | ADCS test issuance on demand (`hortval adcs check --issue`): requests a certificate for an unusable name, under the service account | 1.0 | All | Answers "does my CA issue for Hortval?" without an ACME client |
 | Security review of the network-facing surface | 1.0 | All | Everything reachable from the network is reviewed again before the stability commitment starts |
+| With CA revocation disabled, the answer to an ACME revocation is yours to choose: refuse it, accept it, or accept it and write a revocation request that an account with rights on the CA applies | 1.0 | All | A revocation the CA does not apply is never accepted silently |
 | Cleanup / retention of expired ACME records | 1.0 | All | Long-term operations: the database stops growing forever |
 | Health / metrics endpoints (`/healthz`, `/readyz`, Prometheus `/metrics`) | 1.0 | All | Drop-in integration with existing supervision (Zabbix, Centreon, Prometheus, Grafana) |
 | PKI health checks + load-balanced CAs (Ping at boot + runtime) | 1.1 | All | Mis-configured CAs fail loudly at boot; `round_robin` policy actually skips unhealthy CAs |

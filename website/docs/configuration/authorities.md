@@ -43,10 +43,8 @@ the integration method differs.
 | `adcs` (default), `adcs-native` | **Native** — Hortval enrolls in-process through the built-in Windows certificate API. No external program is launched. | Recommended. Nothing extra to install, and the cleanest fit for hardened, EDR-monitored hosts (see [Antivirus &amp; EDR](../administration/antivirus-edr.md)). |
 | `adcs-cli` | **certreq.exe** — Hortval drives the standard Windows `certreq.exe` tool. | Choose this if you prefer the classic `certreq.exe` integration, or want it as a fallback. |
 
-`type: adcs` resolves to the native connector, so an existing configuration moves
-to it automatically on upgrade — no change required. Both connectors are
-Windows-only: ADCS enrollment runs on a Windows host joined to, or able to reach,
-the CA.
+`type: adcs` is the native connector. Both connectors are Windows-only: ADCS
+enrollment runs on a Windows host joined to, or able to reach, the CA.
 
 :::tip Prefer the native connector at scale
 On large or high-throughput deployments, **use the native connector** (`adcs` /
@@ -67,9 +65,8 @@ fallback, not for heavy issuance/revocation volume.
 | `certreq-path` | system directory | `adcs-cli` only | Path to `certreq.exe` (enrollment). Ignored by the native connector. |
 | `certutil-path` | system directory | `adcs-cli` only | Path to `certutil.exe`, used for **revocation** (`certutil -revoke`). `certutil` is a different binary from `certreq`. Ignored by the native connector. Only relevant when revocation propagation is enabled (i.e. `disable-ca-revocation` is not set). |
 
-**Since 0.9.4**, both binaries are taken from the Windows system directory
-(typically `C:\Windows\System32`) instead of being looked up through `%PATH%`.
-Leaving the key unset — or giving just a file name, with or without the `.exe`
+Both binaries are taken from the Windows system directory (typically
+`C:\Windows\System32`), never looked up through `%PATH%`. Leaving the key unset — or giving just a file name, with or without the `.exe`
 extension — resolves there.
 
 Set a full path only to run a copy kept elsewhere, for instance on a dedicated
@@ -80,7 +77,11 @@ path carved out of an Endpoint Detection and Response (EDR) policy:
 ```
 
 A path relative to the working directory (`tools\certutil.exe`) is refused at
-startup and by `hortval validate`.
+startup and by `hortval validate`:
+
+```
+certutil-path: "tools\\certutil.exe" is a relative path — it would be resolved against the working directory of whatever process runs it, which is exactly the ambiguity this setting exists to remove. Give a rooted path (e.g. C:\Tools\certutil.exe), or just the file name to take the one shipped
+```
 
 ### Finding your CA Name
 
@@ -121,13 +122,16 @@ authorities:
 needs only *Read* + *Enroll* on the template and *Request Certificates* on the
 CA. Revoking requires the **Certificate Manager** role — the *Issue and Manage
 Certificates* permission on the CA. If the Hortval service account lacks it,
-enrollment keeps working but revocation fails with an *Access Denied* error
-(surfaced in the audit log as `certificate.revoke.publish_failed`).
+enrollment keeps working and the revocation at the CA fails with *access denied*:
+see [ADCS → Permissions](./adcs.md#permissions-enrollment-vs-revocation) for the
+log line and what follows.
 
 Revocation is **asynchronous**: the ACME client receives its `200` immediately,
-and Hortval publishes to the CA in the background, retrying with an escalating
-backoff (minutes to hours) if the CA is temporarily unreachable. RFC 8555 §7.6
-does not require publication to be confirmed before responding.
+and Hortval publishes to the CA in the background. A failed publication is tried
+again after 1 minute, 1 hour, 2 hours, 24 hours, 48 hours, then every 96 hours,
+ten attempts in all; the audit trail records `certificate.revoke.published` on
+success and `certificate.revoke.publish_failed` when the attempts are exhausted.
+RFC 8555 §7.6 does not require publication to be confirmed before responding.
 
 Set `disable-ca-revocation: true` to keep revocation **local to Hortval** (no CA
 propagation). An ACME revocation then answers `200`, Hortval marks the
@@ -162,7 +166,7 @@ Hortval revocation is terminal (no hold/un-revoke lifecycle).
 
 ## Fake PKI Authority (Testing)
 
-The `fakepki` authority type is a built-in self-signed CA for local testing. It does not connect to any external system.
+`type: fake` is a built-in self-signed CA for local testing. It does not connect to any external system.
 
 ```yaml
 authorities:
@@ -190,7 +194,11 @@ authorities:
 `key-size` must be at least the highest `min-rsa-bits` of the issuance policies
 bound to this authority — `3072` by default — with a hard floor of `2048`. A CA
 signing 3072-bit certificates with a 2048-bit key is refused at startup, and by
-`hortval validate`.
+`hortval validate`:
+
+```
+fake authority: key-size 2048 is below the 3072-bit floor for a CA key — a CA must not be weaker than the certificates it signs
+```
 :::
 
 :::caution `key-size` only applies when the CA is generated
@@ -224,14 +232,16 @@ authorities:
   - name: adcs-primary
     type: adcs
     configuration:
-      ca-name: "PKI\\Primary-CA"
-      certificate-template: "ACME-Server"
+      ca-name: "PKI\\LAB-RootCA"
+      certificate-template: "ACME-Template-Server"
 
   - name: adcs-backup
     type: adcs
     configuration:
-      ca-name: "PKI\\Backup-CA"
-      certificate-template: "ACME-Server"
+      ca-name: "PKI2\\LAB-SubCA"
+      certificate-template: "ACME-Template-Server"
 ```
+
+`PKI2\LAB-SubCA` stands for a second CA; the [reference environment](../reference/reference-environment.md) has only one.
 
 Then reference both in a [policy binding](./policy-bindings.md) with `strategy: first_available`.

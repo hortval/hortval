@@ -5,168 +5,72 @@ title: Database Schema
 
 # Database Schema
 
+Hortval's schema travels inside the binary. A restart applies additive changes
+on its own; anything heavier waits for an explicit
+[`hortval migrate`](./migrations.md). On a database where Hortval may not issue
+DDL (`database.noddl: true`), `hortval migrate --sql` writes the script for your
+DBA. Which schema an installation uses, and how to give two installations one
+each, is on the same page: [Migrations](./migrations.md).
 
-Hortval's schema travels inside the binary. A restart applies additive changes on its own; anything heavier waits for an explicit [`hortval migrate`](./migrations.md), and on a database where Hortval may not issue DDL it writes the script for your DBA. This page is a **functional map** of the core ACME tables and how they change as an order progresses; it is not an exhaustive column-level reference. Internal/support tables (job queue, licensing, PKI request tracking, audit state) are managed automatically and are not covered here.
+Hortval owns its tables: change them only through Hortval, and treat them as a
+whole when you back up or restore — see [Backup & restore](./backup.md).
 
-## ACME Flow Overview
+## What the database holds
 
-| Step | Endpoint | Server Action | Tables Affected |
-|------|----------|---------------|-----------------|
-| New Account | `POST /acme/newAccount` | Creates a client account | `acme_accounts` |
-| New Order | `POST /acme/newOrder` | Creates an order with authorizations and challenges | `acme_orders`, `acme_authorizations`, `acme_challenges` |
-| Challenge Validation | `POST /acme/chall/<id>` | Client responds, server validates asynchronously | `acme_challenges`, `acme_authorizations` |
-| Finalization | `POST /acme/finalize/<id>` | Client sends CSR → certificate issued | `acme_orders`, `acme_certificates` |
-| Certificate Retrieval | `GET /acme/cert/<id>` | Client downloads certificate | Read only |
-| Revocation | `POST /acme/revoke-cert` | Revokes a certificate | `acme_certificates` |
-| Replay Protection | Automatic | Anti-replay nonces | `acme_nonces` |
-| Auditing | Automatic | All significant actions | Tamper-evident [audit log](./audit.md) (JSONL, separate from the database) |
-
----
-
-## Table: `acme_accounts`
-
-Stores registered ACME client accounts (RFC 8555 §7.1.2).
-
-| Column | Description |
+| Family | What it holds |
 |---|---|
-| `id` | Account ID (e.g. `/acme/acct/123`) |
-| `jwk` | Client public key in canonical JSON |
-| `contact` | List of `mailto:` addresses |
-| `status` | `valid`, `deactivated`, `revoked` |
-| `tos_agreed_at` | Timestamp of Terms of Service acceptance |
+| ACME accounts | each client's public key, its `mailto:` contacts if it gave any, and the IP address it registered and last updated from |
+| ACME orders, authorizations, challenges | the names requested, the state of each validation, and the error a failed validation returned |
+| Certificates | the issued chain (public), its serial, validity and revocation state. **No private key**: the client generates its key and keeps it |
+| Jobs and PKI requests | challenge validations and CA submissions waiting or running; a job queued at a stop runs at the next start |
+| Licence and cold-start | the licence, its state and the cold-start window |
+| Nodes | the servers attached to the installation (`hortval audit list-servers`) |
+| Audit state | where the audit trail stands, and the audit **signing key** — its private half included |
+| Configuration and schema version | a record of the issuance policies orders were created under, and the version of each part of the schema — see below |
 
-**Created**: `POST /acme/newAccount` (when JWK thumbprint is new)
+## Schema versions
 
-**State transitions**:
-- `valid` → `deactivated`: via `POST /acme/acct/{id}` with `"status":"deactivated"`
-- `valid` → `revoked`: on full account revocation
+The table `model_version` records each schema change applied to this database:
+one row per part of the schema and per version.
 
----
-
-## Table: `acme_nonces`
-
-Anti-replay nonces used in JWS request headers.
-
-| Column | Description |
+| Column | Content |
 |---|---|
-| `nonce` | Random nonce value |
-| `issued_at` | When the nonce was issued |
-| `used_at` | When the nonce was consumed (null if unused) |
-
-Every ACME response generates a new nonce. Once a nonce is used in a valid JWS request, it is marked used and cannot be reused. Expired nonces are cleaned up periodically.
-
----
-
-## Table: `acme_orders`
-
-Represents a certificate order.
-
-| Column | Description |
-|---|---|
-| `id` | Order identifier |
-| `account_id` | Owning account |
-| `status` | `pending`, `ready`, `processing`, `valid`, `invalid` |
-| `csr` | Raw CSR bytes / DER (set at finalize) |
-| `not_before`, `not_after` | Requested validity window |
-| `expires_at` | Order expiry |
-| `certificate_id` | Linked certificate (set when issued) |
-
-**Created**: `POST /acme/newOrder`
-
-**Status flow**:
-```
-pending → ready (all authorizations valid)
-        → processing (finalize received)
-        → valid (certificate issued)
-        → invalid (challenge or issuance failure)
-```
-
----
-
-## Table: `acme_authorizations`
-
-Proof of control for each identifier in an order.
-
-| Column | Description |
-|---|---|
-| `id` | Authorization ID (appears in its public URL) |
-| `identifier_value` | DNS name (e.g. `app.corp.internal`) |
-| `status` | `pending`, `valid`, `invalid` |
-| `expires_at` | Authorization expiry |
-| `wildcard` | Whether this is a wildcard authorization |
-| `error_msg` | Validation error detail (if failed) |
-
-When at least one challenge for an authorization becomes `valid`, the authorization becomes `valid`. When all authorizations for an order are `valid`, the order status moves to `ready`.
-
----
-
-## Table: `acme_challenges`
-
-Validation challenges (DNS-01, HTTP-01, TLS-ALPN-01) for each authorization.
-
-| Column | Description |
-|---|---|
-| `id` | Challenge identifier |
-| `challenge_type` | `dns-01`, `http-01`, `tls-alpn-01` |
-| `status` | `pending`, `processing`, `valid`, `invalid` |
-| `token` | Challenge token |
-| `key_authorization` | Computed key authorization |
-| `validated_at` | Timestamp of successful validation |
-
-**Created**: automatically with `newOrder`
-
-**Updated**: on `POST /acme/challenge/<id>` → moves to `processing`, then `valid` or `invalid`
-
----
-
-## Table: `acme_certificates`
-
-Issued TLS certificates.
-
-| Column | Description |
-|---|---|
-| `id` | Certificate identifier |
-| `account_id` | Owning account |
-| `order_id` | Originating order |
-| `pem_chain` | PEM certificate chain (never includes private key) |
-| `not_before`, `not_after` | Validity window |
-| `fingerprint` | SHA-256 fingerprint of the leaf certificate |
-| `revoked_at` | Revocation timestamp (null if active) |
-| `revoke_reason` | RFC 5280 reason code (0–10, excluding 7) |
-
-**Created**: `POST /acme/finalize/<id>` after successful ADCS issuance
-
-**Updated**: `POST /acme/revoke-cert`
-
----
-
-## Full Flow Reference
+| `name` | the part of the schema: `ACME`, `Audit`, `Config`, `JOBS`, `License`, `Node`, `REQUESTS` |
+| `version` | the version of that part |
+| `checksum` | the fingerprint of the change as the binary carries it |
+| `applied_at` | when it was applied (UTC) |
+| `dirty` | `1` while a change is being applied; a row left at `1` means it stopped partway |
 
 ```
-POST /acme/newAccount
-    → INSERT acme_accounts
-
-POST /acme/newOrder
-    → INSERT acme_orders
-    → INSERT acme_authorizations (one per identifier)
-    → INSERT acme_challenges (one per auth × challenge type)
-
-POST /acme/challenge/{id}
-    → UPDATE acme_challenges (status → processing)
-    [async job validates DNS/HTTP/TLS]
-    → UPDATE acme_challenges (status → valid/invalid)
-    → UPDATE acme_authorizations (status → valid if one challenge valid)
-    → UPDATE acme_orders (status → ready if all authorizations valid)
-
-POST /acme/finalize/{id}
-    → UPDATE acme_orders (status → processing)
-    [async job submits CSR to ADCS]
-    → INSERT acme_certificates
-    → UPDATE acme_orders (status → valid, certificate_id → ...)
-
-GET /acme/cert/{id}
-    → SELECT acme_certificates
-
-POST /acme/revoke-cert
-    → UPDATE acme_certificates (revoked_at, revoke_reason)
+version | name    | applied_at                   | dirty
+1       | ACME    | 2026-11-12T06:41:49.9878671Z | 0
+2       | ACME    | 2026-11-12T06:41:49.9916576Z | 0
+1       | Audit   | 2026-11-12T06:41:49.9928244Z | 0
+...
 ```
+
+A row left at `dirty = 1` stops the next start; what to do is in
+[Migrations → If a migration fails](./migrations.md#if-a-migration-fails). A
+checksum that differs from the binary's also stops the start: a change already
+applied does not match the one this binary carries.
+
+The table does not name the binary that applied each change. The file
+`version_history`, in the installation's state directory
+(`C:\ProgramData\hortval\state` by default), records every install and every
+start, with the version and the fingerprint of the binary; match its dates with
+`applied_at`:
+
+```
+2026-11-12T06:41:48Z started install dev
+2026-11-12T06:41:50Z done install dev sha256:ead9654da43e9ad04c62d3030b299bec949cc594fb96ab81c97ab435af0d392b
+2026-11-12T06:41:52Z ran dev
+```
+
+## What is sensitive in it
+
+- The **audit signing key**. Whoever holds a copy of the database can sign audit
+  lines as this installation: protect a database backup like the key itself.
+- **Personal data**: account contacts and source IP addresses. See
+  [GDPR](../security/gdpr.md).
+
+Client private keys are never in it.

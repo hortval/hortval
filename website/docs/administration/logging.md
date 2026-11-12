@@ -7,17 +7,12 @@ title: Logging
 
 Hortval uses structured logging with configurable level, format, output, and per-service overrides.
 
-:::caution Startup lines go to stderr, not to the log file
-The configured destination is installed once the configuration has been read, so
-the lines emitted before that point are written to **stderr** and never appear in
-the log file. When startup is *refused*, the log file is not created at all and
-everything — the JSON line and the human-readable message — goes to stderr.
-
-Keep stderr captured wherever Hortval runs. Under systemd it is routed to
-journald by default, so nothing is lost, only split across two places. Under the
-Windows Service Control Manager stderr is attached to nothing and those lines are
-lost; see [Installation](../getting-started/installation.md) for what that means
-today.
+:::caution Startup lines do not go to the log file
+The configured destination is installed once the configuration has been read.
+The lines emitted before that point never appear in the log file: in a console
+they go to **stderr**, and under the Windows service manager to the **Windows
+event log**, source `Hortval`. When startup is *refused*, the log file is not
+created at all, and the whole refusal goes to that same place.
 :::
 
 ## Configuration
@@ -46,8 +41,7 @@ logs:
 | `level` | `info` | Global log level: `debug`, `info`, `warn`, `error`, `off`. `off` (alias `none`) fully suppresses logs and is most useful as a per-service override. |
 | `format` | *(empty)* | `json`, `text`, or left empty to let the destination decide — see [Where logs go](#where-logs-go). Anything else is refused at startup. |
 | `output` | `stderr` | `stderr`, `stdout`, `file`, or `eventlog` (Windows). See [Where logs go](#where-logs-go). |
-| `dir` | `<configdir>/logs` | **Since 0.9.6.** Directory holding the log. The file inside is always `hortval.log`, and rotated segments sit beside it — see [Rotation](#rotation). |
-| `file` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
+| `dir` | `%CONFIGDIR%/logs` | Directory holding the log. The file inside is always `hortval.log`, and rotated segments sit beside it — see [Rotation](#rotation). |
 | `rotate.max-size-mb` | `0` | Size at which a new segment is started. `0` disables rotation: a single file grows indefinitely. |
 | `rotate.max-backups` | `5` | Number of **closed** segments kept. `0` keeps only the one being written; `-1` never deletes. |
 | `services` | empty | Per-service log level overrides |
@@ -55,18 +49,12 @@ logs:
 
 ## Where logs go
 
-:::info Ships in v0.9.6
-Running as a Windows service, `logs.output: eventlog`, and the format rule below
-arrive with native service support.
-:::
-
 ### Under the Windows Service Control Manager
 
 A service started by the SCM **has no stderr**: the handle is closed, and a write
 to it fails without an error anyone sees. So `stderr` and `stdout` resolve to the
-**Windows event log** there, under the source `Hortval`. This is the same idea as
-`stderr` landing in journald under systemd — one configuration reads the same on
-every platform.
+**Windows event log** there, under the source `Hortval`, so one configuration
+reads the same in a console and under the service manager.
 
 The resolution is narrow on purpose. It applies only when the SCM started the
 process **directly**. Under NSSM, a scheduled task or a redirected `.bat`, stderr
@@ -94,19 +82,36 @@ the moment a log is read in a hurry.
 
 ### Reading them
 
-The source is not registered in the registry — that needs an elevated write, and
-Hortval never performs one at runtime. Entries are therefore prefixed by *"The
-description for Event ID '1' in Source 'Hortval' cannot be found…"*; the text
-follows, intact. `Get-WinEvent -FilterHashtable` refuses an unregistered
-provider, so filter another way.
+`hortval install` registers the event log source `Hortval` (its `event-source`
+step). With the source registered, each event shows its level and its message:
 
-**PowerShell 7** — filter by XPath, which the log service evaluates and which
-does not need the provider to be registered:
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Hortval'} -MaxEvents 20 |
+  Format-List TimeCreated, LevelDisplayName, Message
+```
+
+```
+TimeCreated      : 11/12/2026 8:58:33 AM
+LevelDisplayName : Information
+Message          : Started successfully - the boot is complete and this server is now serving. Point your ACME clients
+                   at https://t0-core.lab.local:9443/acme/directory  server_id=bdef352b-1290-4ea4-8925-e13fdc2b4f89
+                   service=main
+```
+
+Without the source — after `hortval uninstall --log-source`, or before the first
+`install` — `-FilterHashtable` refuses the provider
+(`There is not an event provider on the localhost computer that matches "Hortval".`),
+and an event read by XPath has an empty `Message` and an empty level. The text is
+still in the event, as its first property:
 
 ```powershell
 Get-WinEvent -LogName Application -MaxEvents 20 `
   -FilterXPath "*[System/Provider[@Name='Hortval']]" |
-  Format-List TimeCreated, LevelDisplayName, Message
+  ForEach-Object { $_.Properties[0].Value }
+```
+
+```
+jobs engine stopped  server_id=bdef352b-1290-4ea4-8925-e13fdc2b4f89  service=worker
 ```
 
 **Windows PowerShell 5.1** — `Get-EventLog` filters on the source directly:
@@ -115,6 +120,17 @@ Get-WinEvent -LogName Application -MaxEvents 20 `
 Get-EventLog -LogName Application -Source Hortval -Newest 20 |
   Format-List TimeGenerated, EntryType, Message
 ```
+
+Without the source, it prefixes each message with Windows' own notice:
+
+```
+Message       : The description for Event ID '1' in Source 'Hortval' cannot be found.  The local computer may not have
+                the necessary registry information or message DLL files to display the message, or you may not have
+                permission to access them.  The following information is part of the event:'jobs engine stopped
+                server_id=bdef352b-1290-4ea4-8925-e13fdc2b4f89  service=worker'
+```
+
+`hortval install` registers the source again.
 
 `Get-EventLog` was never ported to PowerShell 7, so reach for the first form
 unless you know you are on 5.1.
@@ -165,12 +181,22 @@ Get-Content -Wait C:\ProgramData\hortval\logs\hortval.log
 
 If a rotation cannot complete — an antivirus holding the file, a full disk, a
 permissions problem — Hortval keeps writing to the current segment, reports the
-reason on stderr (captured by the Windows service manager), and retries later.
-Nothing is lost.
+reason, and retries later. Nothing is lost. Under the Windows service manager the
+reason goes to the Windows event log, as a warning from the source `Hortval`;
+everywhere else, to stderr.
 
 `max-backups` bounds disk usage at roughly `max-backups × max-size-mb`. It
-defaults to **5**; before v0.9.4 it defaulted to `0`, which meant "keep nothing",
-so enabling rotation silently discarded the log at each rotation.
+defaults to **5**. With this configuration, up to 5 closed segments of 100 MB are
+kept, 500 MB in all:
+
+```yaml
+logs:
+  output: file
+  dir: "C:\\ProgramData\\hortval\\logs"
+  rotate:
+    max-size-mb: 100
+    max-backups: 5
+```
 
 :::note Permissions
 On Windows, access to the log files is governed by the **NTFS permissions
@@ -204,14 +230,8 @@ logs:
 ### Registered Service Names
 
 :::caution An unrecognised name stops startup
-Only the names below are accepted. Anything else — a typo, or a name from a
-release before 0.9.5 — is refused at startup and by `hortval validate`, with the
-accepted list in the message.
-
-Until 0.9.5 it was silently ignored: the level fell back to the global default
-and nothing said so, which is the worst way for a diagnostic setting to fail.
-Two names changed in 0.9.5 and have **no alias** — `Certeasy-acme-server` became
-`acme-server`, `cert-easy-main` became `main`.
+Only the names below are accepted. Anything else is refused at startup and by
+`hortval validate`, with the accepted list in the message.
 :::
 
 | Service Name | Description |
@@ -233,10 +253,6 @@ Two names changed in 0.9.5 and have **no alias** — `Certeasy-acme-server` beca
 | `fakepki` | Built-in test PKI — CA generation and issuance |
 | `certmanager` | The server's own TLS certificate — acquisition, renewal, and the on-disk cache |
 
-The list is exhaustive as of 0.9.6, and it has to be: a name absent from it is
-refused. It is kept in step with the code by a test that scans every service
-registration in the codebase, so it cannot quietly fall behind.
-
 ## Tags (Grafana/Loki labels)
 
 `logs.tags` is a free-form map of `key: value` pairs added to **every** log entry. Use it to attach environment metadata that your log aggregator (Grafana/Loki, Splunk, Elastic…) can filter on.
@@ -251,28 +267,11 @@ logs:
 
 Each entry shows up as a top-level field in the JSON output, alongside `time`, `level`, `msg`, etc. There is no fixed list of allowed keys — pick whatever your stack expects.
 
-:::note
-The previous automatic `env` field is no longer added to log entries; it conflicted with the `env=` shown inside license-related log messages (license environment, e.g. `env=dev` / `env=prod`). If you want an environment label, set it explicitly under `tags`.
-:::
-
-## Log Rotation
-
-Log rotation is supported when `output: file`. Configure `rotate` to limit disk usage:
-
-```yaml
-logs:
-  output: file
-  dir: "C:\\ProgramData\\hortval\\logs"
-  rotate:
-    max-size-mb: 100
-    max-backups: 5
-```
-
-This keeps up to 5 rotated files of 100 MB each (500 MB total).
+To label the environment, set it under `tags`: no `env` field is added for you.
 
 ## Production Recommendations
 
 - Use `format: json` for structured log ingestion (Splunk, Elastic, Loki…). Leaving it empty is the right choice when the same configuration runs both in a console and as a service.
 - Use `output: file` with rotation to avoid filling disk
 - Keep global level at `info` and only set `debug` on specific services when troubleshooting
-- Route logs to your SIEM — the audit log entries contain account IDs, order IDs, and operation details
+- Route logs to your SIEM. The audit trail is separate, signed, and has its own page: [Audit Log](audit.md)

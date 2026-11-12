@@ -24,7 +24,7 @@ before you plan anything there.
 | Requirement | Detail |
 |---|---|
 | **OS** | Windows Server 2016+ (production), Linux (dev/test) |
-| **ADCS** | Active Directory Certificate Services, accessible from the Hortval host |
+| **ADCS** | Active Directory Certificate Services, accessible from the Hortval host, with a published certificate template — see [Templates that work](../configuration/adcs-templates.md) |
 | **certreq.exe** | Not required by the default native connector. Only needed if you select the `adcs-cli` connector (ships with Windows). |
 | **Network** | Hortval must be reachable by ACME clients (HTTPS, port 443 or custom) |
 | **Database** | SQLite (default, no setup), PostgreSQL, or SQL Server |
@@ -237,15 +237,21 @@ process list nor your shell history.
 #### What the service account needs
 
 Give Hortval an account of its own — a gMSA, or a domain account dedicated to
-it with its password in your secret store. It needs the following, and nothing
-beyond:
+it with its password in your secret store. Use one gMSA per server, put the
+gMSAs in one group, and give the rights on the template and on the CA to that
+group rather than to each account: a server added later only joins the group.
+After adding an account to that group, or changing the group's rights, restart
+the service: until then it enrolls with the groups it had when it started, and
+the CA refuses with `CERTSRV_E_TEMPLATE_DENIED` (0x80094012) — while
+`hortval adcs check`, which opens a new session, already reports the right.
+The account needs the following, and nothing beyond:
 
 | Right | Where | Who sets it |
 |---|---|---|
 | Retrieve the gMSA password (gMSA only) | Active Directory: this host in `PrincipalsAllowedToRetrieveManagedPassword`, then `Install-ADServiceAccount` on the host (above) | you |
 | **Log on as a service** (`SeServiceLogonRight`) | this server | `hortval install`. A Group Policy that assigns this right replaces the local list: include the account there |
 | Write to the data tree, no access to the binary directory | this server | `hortval install` |
-| *Read* and *Enroll* on the certificate template | the template, in `certtmpl.msc` → Security | you — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
+| *Read* and *Enroll* on the certificate template | the template, in `certtmpl.msc` → Security | you — see [Templates that work](../configuration/adcs-templates.md#creating-a-template) and [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
 | *Request Certificates* on the CA | the CA, in `certsrv.msc` → Properties → Security | you |
 | *Issue and Manage Certificates* on the CA — only to propagate revocations. *Manage CA* is not needed | the CA | you, or set `disable-ca-revocation: true` on the authority. Without it, an ACME revocation succeeds for the client but not at the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
 | Network access to the CA host | your network | you |

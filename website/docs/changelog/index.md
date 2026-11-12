@@ -86,7 +86,9 @@ title: Changelog
 - **`hortval service preshutdown`** reads, and sets, the window Windows grants a
   service at machine shutdown. The default for a service nobody configured is ten
   seconds — shorter than the drain most installations want, and nothing reports
-  the truncation. Set it at install time.
+  the truncation. `hortval install` sets it from the configuration, and
+  `--set` realigns it after a timeout changes: see
+  [The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window).
 
 - **Hortval serves ECDSA and RSA clients from one issuance policy.** An authority
   can now declare the key its own template signs, so two pinned templates no
@@ -112,6 +114,11 @@ title: Changelog
   authorizations are still pending. It consumes no order token, no name budget
   and no pending-authorization quota, and the audit trail records `order.reuse`:
   [Order reuse](../configuration/rate-limiting.md#order-reuse).
+
+- **The terms of service are yours to set.** `acme.terms-of-service` names the
+  URL of your certificate policy: it is announced in the directory, and an
+  account request that does not agree to it is refused. Left empty, the default,
+  no agreement is asked. See [ACME](../configuration/acme.md).
 
 - **One schema migration, additive**: it stores the part of an error the client
   is shown on orders, authorizations and challenges, and indexes the
@@ -207,6 +214,11 @@ title: Changelog
   `400 malformed` ("split it into smaller orders"), not with a `429` that invited
   the client to retry.
 
+- **An account request without agreement to the terms was refused with a type
+  that does not exist** (`termsOfServiceRequired`). It is now
+  `userActionRequired` (RFC 8555 §7.3.3), with the terms in `instance` and a
+  detail that says which option of the client accepts them.
+
 - **An account the server does not know answered `400 badJWS`.** It now answers
   `400 accountDoesNotExist` (RFC 8555 §7.3), which is what a client acts on: after
   a reinstallation, Caddy registers a new account by itself; certbot, lego and
@@ -218,12 +230,20 @@ title: Changelog
 
 ### Security
 
-- **Five dependencies updated, and each was reviewed before it was taken**:
-  `golang.org/x/net` v0.60.0, `golang.org/x/crypto` v0.57.0, `golang.org/x/sys`
-  v0.48.0, `golang.org/x/text` v0.42.0, `golang.org/x/sync` v0.23.0. The review
+- **The Go toolchain moves from 1.26.9 to 1.26.11.** It carries two
+  standard-library advisories. `GO-2026-6809` adds a refusal list to
+  certificate verification, so a known-compromised intermediate no longer
+  verifies; Hortval verifies certificates on its outbound HTTPS, the licence
+  backend among them. `GO-2026-6859` concerns the HTTP server and is not
+  reachable from Hortval's code; it is taken all the same.
+
+- **Six dependencies updated, and each was reviewed before it was taken**:
+  `golang.org/x/net` v0.62.0, `golang.org/x/crypto` v0.58.0, `golang.org/x/sys`
+  v0.50.0, `golang.org/x/text` v0.44.0, `golang.org/x/sync` v0.25.0,
+  `github.com/miekg/dns` v1.1.73. The review
   reads the code diff rather than the release notes, checks the repository each
   version was published from, and verifies that no new supplier entered the
-  binary — it carries the same set of modules as before, with only those five
+  binary — it carries the same set of modules as before, with only those six
   versions moved. The SBOM shipped beside each artefact states that set.
 
   That analysis of the incoming changes — the diffs themselves, where each
@@ -315,9 +335,10 @@ title: Changelog
   everything: the directories, the identity, the database, your configuration's
   **rules** — not just that the file is readable — and your CA and certificate
   template. It reports both halves, what you can do and what the service account
-  can, and comparing them is what identifies a missing right. It opens neither
-  the working directory nor the database, so it answers on a machine where
-  `serve` refuses to start.
+  can, and comparing them is what identifies a missing right. It changes
+  nothing: the database is only read, and a write check removes the file it
+  creates. It does not go through the start, so it answers on a machine where
+  `serve` refuses to start. See [diag](../administration/diag.md).
 
   The same checks run at **every start of the service**, under the account the
   manager chose, before the server reaches your CA — so a cause is named rather
@@ -368,17 +389,11 @@ title: Changelog
 
 - **Three path keys name a DIRECTORY now, and the old names are refused.**
   `audit.path` becomes `audit.dir`, `logs.file` becomes `logs.dir`, and
-  `database.path` becomes `database.dir`. The file inside each one has a fixed
-  name — `audit.log`, `hortval.log`, `db.sqlite` — so the directory is what
-  carries the permissions, and every rotated segment inherits them.
-
-  The reason is not tidiness. Permissions live on a directory: on a file they have
-  to be placed one at a time, after the fact, on something that does not exist yet
-  when the installer runs. And the audit log and the application log default into
-  the working directory, which `hortval install` locks to the service account —
-  so the two files an operator needs in order to audit anything were the two
-  files an operator could not read. They are now their own zone, beside the
-  configuration rather than inside the working directory.
+  `database.path` becomes `database.dir`. The directory carries the permissions,
+  and every file written in it inherits them: the audit segments, `hortval.log`,
+  `db.sqlite`. The audit trail and the application log default beside the
+  configuration (`%CONFIGDIR%/audit`, `%CONFIGDIR%/logs`), outside the working
+  directory, which only the service account may open.
 
   **A configuration carrying any of the three old keys will not load.** The binary
   names the replacement and what to move. Nothing is moved for you: the audit log,
@@ -391,11 +406,8 @@ title: Changelog
   `database.dir` defaults to `<workdir>/db.sqlite` — a *directory* carrying the
   name the file used to have. On an installation that never set `database.path`,
   that name is already taken by the database file, so startup stops with
-  `db.sqlite exists and is not a directory`.
-
-  That collision is deliberate, and it is the whole point: the alternative was a
-  server that silently created an empty database at a new address, minted a fresh
-  installation identity, and left the real data beside it unreferenced.
+  `db.sqlite exists and is not a directory`, rather than starting on a new, empty
+  database.
 
   **The file inside keeps its name**, so nothing is renamed — move the three
   files, directory and all:
@@ -446,12 +458,6 @@ title: Changelog
   everything else needs one, and starting the server is `hortval serve -f
   <config>`.
 
-  The bare form started an ACME server on whichever configuration the search
-  path happened to return — so typing the command to see what it does launched a
-  server, and naming a file without saying what to do with it started one on
-  that file. In both cases the verb was never typed, and the command did
-  something nobody wrote.
-
   **Registered services and documented commands are unaffected**: a service
   registration names `serve -f <config>`, and every command on this site is
   written with its verb. If you have a wrapper script, a scheduled task or a
@@ -478,7 +484,7 @@ title: Changelog
   `-h` is unchanged in kind and now also lists the options it accepts, derived
   from the command itself rather than written beside it.
 
-- **Five situations return a different exit code.** Every verb's `-h` now ends
+- **Six situations return a different exit code.** Every verb's `-h` now ends
   with an `Exit codes:` block listing what that verb returns, which is the
   authoritative list.
 
@@ -489,6 +495,7 @@ title: Changelog
   | `hortval license install` / `refresh` where the licence verifies but its entitlements do not fit the running configuration | `1` | `3` |
   | `hortval service eventlog` read the registration and the source is NOT there | `1` | `6` |
   | a Windows-only command naming a service it cannot open, or run on a host with no service manager | `2` | `1` |
+  | `hortval validate` on a configuration it refuses, cannot find or cannot read | `2` | `1` |
 
   The first is the one a script is most likely to read: a backup produced but
   suspect was indistinguishable from a forgotten `--output`. `7` means
@@ -508,12 +515,25 @@ title: Changelog
   there* — which is what `hortval status` returns for a service that is not
   running. `1` keeps its meaning: the question could not be answered.
 
-  The last narrows `2` to its one meaning, a malformed command line. A
+  The last two narrow `2` to its one meaning, a malformed command line. A
   well-formed command whose target does not exist on this host is a refusal
-  before acting, with nothing touched, and that is `1`.
+  before acting, with nothing touched, and that is `1`. For `validate`, `1` is
+  the verdict "this configuration is not usable", whatever the reason; a script
+  checking a configuration before an upgrade reads `1`, not `2`.
 
   **A script that treats any non-zero exit as a failure keeps working.** One
-  that branches on a specific value should check these four.
+  that branches on a specific value should check these six.
+
+- **Two DNS profile settings that could never validate anything now stop the
+  server.** `hortval validate` and the start refuse `mode: remote` (and any mode
+  other than `local`), and `authoritative: true` without `dns-server`:
+
+  ```
+  dns-validation profile "default": mode remote is not available in this release — every validation of this profile would fail. Remove mode (local is the default) and list the zone's servers in dns-server, or remove the profile
+  ```
+
+  **What to do:** remove `mode`, or list the zone's servers in `dns-server`; for
+  `authoritative: true`, list the zone's authoritative servers in `dns-server`.
 
 - **A policy whose `max-san` exceeds a per-account limit stops the server.**
   `hortval validate` and the start refuse an issuance policy whose `max-san` is

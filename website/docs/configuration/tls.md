@@ -65,6 +65,10 @@ bundles:
 ```
 
 Hortval watches the files for changes and reloads automatically (controlled by `file-watch-interval`).
+Replace both files: until the certificate and the key form a pair again, Hortval
+keeps serving the previous certificate.
+
+This field sits at the `tls-certificate-manager` level, beside `bundles`:
 
 | Field | Default | Description |
 |---|---|---|
@@ -83,6 +87,8 @@ bundles:
 ```
 
 This is the recommended mode for fully automated certificate management.
+
+These fields sit at the `tls-certificate-manager` level, beside `bundles`:
 
 | Field | Default | Description |
 |---|---|---|
@@ -139,9 +145,9 @@ See [ADCS authorities](./adcs.md).
 ### `letsencrypt` — Public CA (Let's Encrypt) — beta
 
 :::warning Beta
-Let's Encrypt mode works but is not yet part of the formally supported release
-surface. It also exposes a component of your PKI on the public internet — read
-the trade-off below before choosing it. In most deployments `pki` or `files` is
+Let's Encrypt mode works but is not part of the supported release surface. It
+also exposes a component of your PKI on the public internet — read the
+trade-off below before choosing it. In most deployments `pki` or `files` is
 the better answer.
 :::
 
@@ -173,14 +179,16 @@ saying plainly: this mode is offered, not recommended by default.
    reach. Group Policy already covers your Windows estate; it does not cover the
    population Hortval exists for.
 
-   And the OS trust store is not the end of it: **ACME clients do not all use
-   it**. certbot reads Python's own bundle (`certifi`) and needs
-   `REQUESTS_CA_BUNDLE`; lego reads a single PEM named by `LEGO_CA_CERTIFICATES`;
-   acme.sh goes through curl and needs `--ca-bundle` or `CURL_CA_BUNDLE`. So the
-   root has to be deployed *and* each client pointed at it, on every machine.
-   Both steps are one-time work for your configuration management, and good
-   practice for any internal TLS service — but they are steps, and they are per
-   client. Each client page gives the specifics:
+   And the OS trust store is not always the end of it: some clients, or some
+   ways of installing them, read their own bundle — certbot installed with `pip`
+   or run from its Docker image reads Python's `certifi` and needs
+   `REQUESTS_CA_BUNDLE`. This is one-time work for your configuration
+   management, and good practice for any internal TLS service.
+
+   If a client refuses Hortval's certificate when it asks for one, point it at
+   a PEM file that holds your root: `REQUESTS_CA_BUNDLE` for certbot,
+   `LEGO_CA_CERTIFICATES` for lego, `--ca-bundle <file>` for acme.sh. Each
+   client page gives the specifics:
    [lego](../clients/lego.md), [certbot](../clients/certbot.md), [acme.sh](../clients/acme-sh.md).
 2. **DNS-01 with a standalone ACME client, then `mode: files`.** When you want a
    publicly-trusted certificate — so clients need no internal CA at all, which is
@@ -193,8 +201,8 @@ saying plainly: this mode is offered, not recommended by default.
 #### Setting it up
 
 For a **publicly resolvable** hostname, Hortval obtains and auto-renews its own
-HTTPS certificate directly from Let's Encrypt (via the built-in ACME `autocert`
-client). Set the bundle to `mode: letsencrypt` and enable the manager-level
+HTTPS certificate directly from Let's Encrypt, with its built-in ACME client.
+Set the bundle to `mode: letsencrypt` and enable the manager-level
 `letsencrypt:` account block; the bundle's `hosts` become the issuance whitelist.
 
 ```yaml
@@ -270,8 +278,8 @@ tls-certificate-manager:
 ```
 
 :::info One failed authorization per issuance is expected
-The bundled `autocert` client always attempts `tls-alpn-01` first and cannot be
-told otherwise. That attempt fails — nothing answers it — and the client then
+The built-in client always attempts `tls-alpn-01` first and cannot be told
+otherwise. That attempt fails — nothing answers it — and the client then
 obtains the certificate over HTTP-01. You will see one invalid authorization per
 issuance in your Let's Encrypt account history. This is well inside Let's
 Encrypt's limit of 5 failed validations per hostname per hour: a certificate is

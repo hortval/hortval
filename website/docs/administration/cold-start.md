@@ -171,8 +171,10 @@ the install operation — there is no separate clean-up command.
 `cold-start init`, `extend` and `switch` write nothing to the audit trail: only
 the running server writes it, and it records the **window itself**. While it
 runs, it reads the window once an hour and writes a `cold_start.change` line
-when the window has changed, whatever changed it. At each start, it writes the
-state in force in `license.boot`.
+when the window has changed, whatever changed it — one line per change, with the
+previous and the new deadline, within the hour. At each start, it writes the
+state in force in `license.boot`; a change made while the server was stopped
+shows as a difference between two successive `license.boot` lines.
 
 | Event | When | Decision | Key details |
 |---|---|---|---|

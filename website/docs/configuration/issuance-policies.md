@@ -123,6 +123,9 @@ To accept additional EKU values, opt in per policy:
 ```yaml
 issuance-policies:
   - name: lab-server
+    dns:
+      allow:
+        - ".corp.internal/3"
     csr:
       allowed-extra-eku:
         - clientAuth
@@ -137,12 +140,49 @@ issuance-policies:
 `serverAuth` is implicit and does not need to be listed.
 
 :::warning Security
-Adding entries to `allowed-extra-eku` lets ACME clients request certificates with non-server-TLS purposes through that policy. Whether the issued certificate actually carries those EKUs depends on the back-end CA template:
+Adding entries to `allowed-extra-eku` lets ACME clients **request** certificates
+with other purposes through that policy. What the issued certificate carries is
+decided by the ADCS template: its EKU comes from the template's
+*Extensions → Application Policies*, whatever the CSR asks and whatever the
+*Subject Name* setting. On a template set to *Supply in the request* whose
+Application Policies list Server Authentication only, a CSR asking for
+`serverAuth` and `clientAuth` — accepted by a policy listing `clientAuth` — came
+back with:
 
-- **ADCS templates configured as "Build from this Active Directory information"** ignore the CSR's EKU and apply the template's own. Adding entries here has no effect on the issued cert.
-- **ADCS templates configured as "Supply in the request"** honor the CSR's EKU. The issued cert will carry whatever the CSR asked for, as long as the template permits it.
+```
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+```
 
-Only loosen this for policies whose authority you trust to enforce purpose constraints — e.g. a dedicated code-signing authority + template + audit trail. For the typical "Web Server" use case, leave it empty.
+And a template whose Application Policies list more puts them in **every**
+certificate. With Server Authentication and Client Authentication in the
+template, certbot — whose CSR asks for no EKU at all — got both:
+
+```
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication, TLS Web Client Authentication
+```
+
+Hortval's policy filters the request; the template returns what it is
+configured to return, and Hortval cannot remove a purpose the template grants.
+A certificate once issued exists at the CA until it is revoked there. Keep the
+template's Application Policies to **Server Authentication** only — see
+[Templates that work](./adcs-templates.md#creating-a-template). The risk below
+exists when the **template** lists more.
+
+Each extra purpose the template grants reopens part of an ADCS attack path. *Client Authentication*
+and *Smartcard Logon* make the certificate one that authenticates; *Any Purpose*
+makes it usable for anything, enrollment agent included (ESC1, ESC2 — see
+[Certificate model](../security/certificate-model.md#esc1--user-supplied-subject-or-san-with-client-authentication)).
+Hortval keeps the subject to the validated DNS names and refuses UPN and e-mail
+SANs, which closes the direct way of impersonating a user; a client-authentication
+certificate on a DNS name can still authenticate wherever certificates are mapped
+by DNS name.
+
+Only loosen this for a client that needs it, on a policy restricted to that
+client's names, whose authority you trust to enforce purpose constraints — e.g. a
+dedicated authority + template + audit trail. For the typical "Web Server" use
+case, leave it empty.
 :::
 
 ### Note on `clientAuth` and the CA/B Forum baseline
@@ -156,13 +196,11 @@ Two practical positions:
 1. **Strict (recommended for new deployments)**: leave `allowed-extra-eku` empty. lego, certbot and Caddy ask for no `clientAuth`; run acme.sh with `--extended-key-usage serverAuth` (see [acme.sh](../clients/acme-sh.md)).
 2. **Pragmatic (existing acme.sh fleet)**: add `clientAuth` to `allowed-extra-eku` so existing scripts keep working, and plan a migration once the fleet has moved off acme.sh's default template.
 
-:::tip On a "build from AD information" template, the pragmatic path costs nothing
+:::tip When the template grants Server Authentication only, the pragmatic path costs nothing
 The two positions above are usually presented as a trade-off, and on ADCS with a
-template that builds the EKU itself, it is not one: acme.sh **asks** for
-`clientAuth`, the CA **does not grant it**, and acme.sh **does not care**.
-
-Against an ADCS template that builds the EKU itself, a CSR carrying
-`serverAuth + clientAuth` comes back with:
+template whose *Application Policies* list Server Authentication only, it is not
+one: acme.sh **asks** for `clientAuth`, the CA **does not grant it**, and acme.sh
+**does not care**. A CSR carrying `serverAuth + clientAuth` comes back with:
 
 ```
 Application Policies
@@ -170,15 +208,15 @@ Application Policies
 ```
 
 `Origin=Policy` means the value came from the template, not from the request.
-acme.sh accepted that certificate and completed normally.
+acme.sh accepted that certificate and completed normally. This holds whatever
+the template's *Subject Name* setting — including *Supply in the request*.
 
-So `allowed-extra-eku: [clientAuth]` decides only whether **Hortval** refuses the
-request; it does not decide what the certificate contains. With such a template
-you satisfy the CA/B Forum posture — no `clientAuth` is ever issued — while
-existing acme.sh clients keep working unchanged.
-
-This does **not** hold on a "supply in the request" template, where the CSR's EKU
-is honored. There, the two positions are a real trade-off again.
+So listing `clientAuth` under `allowed-extra-eku` decides only whether **Hortval**
+refuses the request; it does not decide what the certificate contains. With such
+a template you satisfy the CA/B Forum posture — no `clientAuth` is ever issued —
+while existing acme.sh clients keep working unchanged. The trade-off is real
+again only on a template whose Application Policies include Client
+Authentication.
 :::
 
 ## Signature Defaults

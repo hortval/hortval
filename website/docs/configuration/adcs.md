@@ -13,8 +13,8 @@ Hortval reaches ADCS through a **native in-process connector by default**
 
 This page covers what Hortval needs from the CA side: the privileges its service
 account requires, how to serve ACME clients that ask for EC and for RSA keys, and
-how to check a setup before going live. Creating the certificate template itself
-in `certtmpl.msc` is not covered here yet.
+how to check a setup before going live. Creating a template that works, with the
+Hortval configuration that goes with it: [Templates that work](./adcs-templates.md).
 
 ## Permissions: enrollment vs revocation
 
@@ -112,8 +112,8 @@ authorities:
   - name: ca-ec
     type: adcs
     configuration:
-      ca-name: "PKI\\CORP-CA"
-      certificate-template: "ACME-Server-EC"
+      ca-name: "PKI\\LAB-RootCA"
+      certificate-template: "ACME-Template-Server"
     signature:
       allowed-algorithms:
         - "ECDSA-SHA256"
@@ -123,8 +123,8 @@ authorities:
   - name: ca-rsa
     type: adcs
     configuration:
-      ca-name: "PKI\\CORP-CA"
-      certificate-template: "ACME-Server-RSA"
+      ca-name: "PKI\\LAB-RootCA"
+      certificate-template: "ACME-Template-Server-RSA-KSP"
     signature:
       allowed-algorithms:
         - "RSA-SHA256"
@@ -143,8 +143,8 @@ policy-bindings:
       - ca-rsa
 ```
 
-An ECDSA P-256 request is issued from `ACME-Server-EC`, an RSA 3072 request from
-`ACME-Server-RSA`. Each family gets its own floor — P-256 on one side, RSA 3072
+An ECDSA P-256 request is issued from `ACME-Template-Server`, an RSA 3072 request from
+`ACME-Template-Server-RSA-KSP`. Each family gets its own floor — P-256 on one side, RSA 3072
 on the other — which a single template cannot express.
 
 At startup the server states what each authority accepts, so you can check the
@@ -152,7 +152,7 @@ file did what you meant:
 
 ```
 issuance policy "corp-server": key decided by its authorities (ca-ec, ca-rsa)
-authority "ca-ec"  accepts: algorithms=[ECDSA-SHA256] (configured), ec-curves=[P-256] (configured)
+authority "ca-ec" accepts: algorithms=[ECDSA-SHA256] (configured), ec-curves=[P-256] (configured)
 authority "ca-rsa" accepts: algorithms=[RSA-SHA256] (configured), min-rsa-bits=3072
 ```
 
@@ -162,27 +162,35 @@ authority "ca-rsa" accepts: algorithms=[RSA-SHA256] (configured), min-rsa-bits=3
 policy declares `signature:` and another does not, the configuration is refused.
 A silent authority accepts everything the policy allows, so if its template is
 narrower every request routed to it would be denied by the CA — late, with the
-opaque message shown above.
+opaque message shown above:
+
+```
+issuance policy "corp-server": authorities ca-ec declare signature:, ca-rsa do not. Declare it on all of them, or on none
+```
 
 **Declare in one place, not two.** A `signature:` block on the issuance policy
 and one on its authorities is refused. The two say opposite things: on the policy
 it means *these authorities are interchangeable and share this constraint*, on
-the authorities it means *they are not*.
+the authorities it means *they are not*:
 
-:::caution Moving an existing configuration
-If your `issuance-policies:` already carries a `signature:` block, **remove it**
-when you add the blocks to the authorities — do not keep both. The server refuses
-the combination rather than guessing which one wins.
+```
+issuance policy "corp-server": declares signature: and so do its authorities (ca-ec, ca-rsa). It belongs in one place: on the policy when the authorities are interchangeable, on them when they are not
+```
 
-Configurations that constrain the key on the policy keep working unchanged. You
-only need to move anything if you want one policy to serve several templates.
+:::caution Moving the block from the policy to the authorities
+A `signature:` block on the policy is valid when its authorities are
+interchangeable. To serve several templates from one policy, **remove** the
+policy's block when you add one to each authority: keeping both is refused.
 :::
 
 :::caution An issuance policy is not a proxy for the template
 The policy and the authority block say what ACME clients are **allowed to ask
-for**; the template says what the CA will **sign**. Hortval does not read the
-template at startup, so nothing keeps the two aligned — you align them by hand,
-and `hortval adcs check` below compares them against the live CA.
+for**; the template says what the CA will **sign**. You align them by hand.
+`hortval adcs check` below compares them with what the template declares, and
+`hortval install` runs the same comparison: a key the configuration offers and
+the template refuses stops it from arming the start (exit `5`). At each start,
+the server checks that the CA answers, that the template is published and that
+the service account may enroll on it; it does not compare the keys again.
 
 A declaration looser than the template turns a clean refusal by Hortval into a CA
 denial mid-issuance; one stricter than the template refuses requests the CA would
@@ -212,8 +220,19 @@ authority:
   — the server certificate's own key, and every key the issuance policies allow
   an ACME client to ask for.
 
-Run it on the Hortval host (it uses `certutil`, so it is Windows-only; on other
-platforms it reports "skipped").
+Run it on the Hortval host: it uses `certutil`, so it is Windows-only. On
+another platform it checks nothing, says so, and returns `0`:
+
+```
+Config: /tmp/config.yml
+Answered as: hortval (uid:994)
+
+Authority "ca-ec" (type adcs): ca="PKI\LAB-RootCA" template="ACME-Template-Server"
+  skipped: ADCS preflight uses certutil (Windows only); run it on the Hortval host to verify
+
+Authority "ca-rsa" (type adcs): ca="PKI\LAB-RootCA" template="ACME-Template-Server-RSA-KSP"
+  skipped: ADCS preflight uses certutil (Windows only); run it on the Hortval host to verify
+```
 
 ### It asks the service account, not you
 
@@ -247,8 +266,22 @@ Each line is marked, and the marks are what the exit code is built from:
 
 `[??]` deliberately does not fail: on a host that cannot read the template there
 is nothing to conclude, and a check that failed there would fail on every
-machine without `certutil`. A `[!!]` does fail — the key will be denied when the
-certificate is requested, so there is nothing to wait for.
+machine without `certutil`. A `[!!]` does fail: the template declares a requirement
+that excludes that key.
+
+`adcs check` reads what the template **declares** — the algorithm it pins and its
+minimum key size. An `[OK]` is not a proof of issuance: only a certificate
+actually issued is — see [Templates that work](./adcs-templates.md), whose setups
+were checked up to issuance.
+
+| Exit | Meaning |
+|---|---|
+| `0` | every check that ran passed — including a run where every authority was skipped |
+| `1` | at least one `[!!]` or `[FAIL]`; also when the configuration could not be read, or a service account is declared but no control service is registered |
+| `2` | bad invocation |
+| `3` | nothing was checked: `service.adcs-preflight` is `never`. `--force` checks once anyway, without changing the configuration |
+| `69` | the command was not handed to the control service (Windows) |
+| `72` | this binary is not the one the control service runs (Windows) |
 
 The interactive [`hortval init`](../getting-started/wizard.md) wizard runs the
 same checks: it lists the CA's published templates so you pick the exact one, and

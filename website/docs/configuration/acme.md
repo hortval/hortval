@@ -50,6 +50,22 @@ defaults suit a normal deployment.
 | `http-redirect-ports` | `443` | list | The ports a redirect may point at. Port 80 is always allowed and is not listed: RFC 8555 §8.3 fixes the first request of a challenge there. Each entry is a port, an inclusive range (`8000-9000`) or one of the names `http` and `https`. Written as `-` items — the parser does not accept inline lists, see the [FAQ](../reference/faq.md). |
 | `http-redirect-allow-other-address` | `false` | boolean | Lets a redirect to another host be validated on **that host's** addresses. See [Redirects to another host](#redirects-to-another-host). |
 | `cname-max-hops` | `5` | integer | How many CNAME links a name lookup follows. See [Aliases and CNAME chains](#aliases-and-cname-chains). |
+| `terms-of-service` | empty | URL | The terms an ACME account holder accepts — your certificate policy. Set, it is announced in the directory (`"meta":{"termsOfService":"…"}`) and an account request that does not agree to it is refused with `403`. Empty, nothing is announced and no agreement is asked. |
+
+With `terms-of-service: "https://pki.lab.local/cp.html"`, the directory carries:
+
+```
+"meta":{"termsOfService":"https://pki.lab.local/cp.html"}
+```
+
+certbot then stops before creating an account until it is run with
+`--agree-tos` (`You can set this with the --agree-tos flag`); with it, the
+account is registered. A client that sends no agreement is refused with
+`userActionRequired`, and a detail its user can act on:
+
+```
+terms of service not accepted: this server requires agreement to https://pki.lab.local/cp.html before creating an account. Run your client again with its option to accept them (certbot --agree-tos, lego --accept-tos), or answer yes when it asks
+```
 
 ## How the DNS budget follows
 
@@ -94,8 +110,7 @@ It exists because that product grows quickly. Both address families five links d
 against two servers at `2s` is 68s of DNS for a single name, and every one of those
 seconds is a server that accepted the packet and never answered.
 
-The default is not an arbitrary round number: it is the worst case we accept to serve,
-which is a delegated `dns-01` challenge. That is the most expensive shape, because a TXT
+The default covers a delegated `dns-01` challenge, the most expensive shape, because a TXT
 lookup queries **every** server of the zone and the delegation brings in a second zone:
 
 | | |
@@ -122,9 +137,8 @@ ceiling under the budget of a single query would cut every resolution before one
 had answered.
 
 :::note Manual edit only
-`hortval init` does not ask about this key. There is no way to choose it sensibly at
-first boot, and the default answers for every deployment we have measured. Set it by
-editing the configuration file if you need to.
+`hortval init` does not ask about this key. Set it by editing the configuration file
+if you need to.
 :::
 
 Which servers are actually queried depends on the record:
@@ -142,8 +156,8 @@ those links until it finds an address, and `cname-max-hops` says how many links 
 may follow.
 
 The number counts **links followed**, so `cname-max-hops: 1` accepts an alias one
-level deep and refuses a chain of two. The default of 5 covers every chain we have
-seen in the field; raise it if your estate is genuinely deeper.
+level deep and refuses a chain of two. Raise the default of 5 if your aliases are
+deeper.
 
 Three things it does not have to cover:
 
@@ -225,9 +239,9 @@ what most guides and control panels produce — so Hortval follows the chain.
 | the challenge token still in its path | that location, unchanged — this is a dedicated ACME responder |
 | a path without the token, such as `https://example.com/` | that scheme, host and port, with the challenge path asked for again |
 
-The second rule is what makes a redirect written **without** `$request_uri` work. It
-is the commonest mistake in the field, and it otherwise makes the challenge
-impossible: the target answers `200` on `/` and has never heard of the token.
+The second rule is what makes a redirect written **without** `$request_uri` work.
+Without it the challenge would be impossible: the target answers `200` on `/` and
+has never heard of the token.
 
 **The address never changes.** Only the address being validated is contacted; the
 name in the `Location` sets the `Host` header and the TLS server name, nothing more.

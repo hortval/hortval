@@ -345,7 +345,8 @@ while it runs.
 
 The window is observed, not announced by the command: a change made by any
 means — including directly in the database — produces a `cold_start.change`
-line.
+line while the server runs. A change made while it was stopped shows as a
+difference between two successive `license.boot` lines.
 
 The audit trail is tamper-evident: each line is signed, chained to the one
 before it, and the first is anchored on the installation identifier. Use `hortval audit verify` to validate it. See the

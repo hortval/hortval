@@ -28,8 +28,8 @@ tls-certificate-manager:
 See [TLS certificate manager → Key type](../configuration/tls.md#key-type).
 
 **2. Certificates issued to ACME clients.** Here the *client* generates the key,
-so the key type is chosen on the client, not in Hortval. Most clients default to
-ECDSA (or RSA 2048), which an RSA-4096 template rejects — set it explicitly:
+so the key type is chosen on the client, not in Hortval. certbot, lego and acme.sh
+default to ECDSA P-256, which an RSA-4096 template rejects — set it explicitly:
 
 | Client | Option |
 |---|---|
@@ -44,6 +44,9 @@ with a clear message rather than forwarded and denied opaquely by the CA:
 ```yaml
 issuance-policies:
   - name: adcs-rsa
+    dns:
+      allow:
+        - ".corp.internal/3"
     signature:
       allowed-algorithms:
         - "RSA-SHA256"

@@ -13,7 +13,7 @@ To start, stop and check the services day to day, see [Start, stop, status](../a
 
 ```yaml
 service:
-  account: 'LAB\gmsa-hortval$'
+  account: 'LAB\gmsa-t0core$'
   name: hortval
   ctrl-name: hortval-ctrl
   operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
@@ -86,6 +86,29 @@ An unrecognised value is **refused** at load, naming the three it accepts.
 ## The password is never stored here
 
 `account` carries a name and nothing else. The installer asks for the password once and registers both services in the same gesture, so the two cannot end up with different credentials — a divergence that would otherwise surface only at the next restart, on one service.
+
+When the password of a domain account changes, change it in Active Directory
+first, then give it to both services, from an elevated console, with the
+installed configuration:
+
+```
+hortval service credentials -f C:\ProgramData\hortval\config.yml
+```
+
+It asks for the new password once, checks it against the account, and writes it
+to both services. Nothing is restarted: the running server picks the new
+password up at its next start. `--password-stdin` reads it from standard input,
+for an unattended rotation. Exit code `0`: written to both services and checked;
+`1`: refused, nothing written; `4`: written to one service only — the console
+names which, and running the command again finishes it. The command does not
+change the password in the directory, nor the account: changing the account is
+`hortval install -f <config> --override-service-account`.
+
+On a gMSA there is nothing to give, and the command says so (exit code `1`):
+
+```
+LAB\gmsa-t0core$ has no password: the directory holds its secret, or it has none at all. There is nothing to rotate.
+```
 
 A [group managed service account](https://learn.microsoft.com/en-us/windows-server/security/group-managed-service-accounts/group-managed-service-accounts-overview) needs no password at all: the service manager fetches its secret from the directory. That is the account type we recommend, and this is one of the reasons.
 
@@ -172,10 +195,10 @@ Starting a service requires a local token, so members of the operators group nee
 
 ```yaml
 service:
-  account: 'LAB\gmsa-hortval$'
+  account: 'LAB\gmsa-t0core$'
   operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
-  admins: 'S-1-5-21-1392218957-823177774-536599661-1112'      # LAB\Hortval-Admins
-  auditors: 'S-1-5-21-1392218957-823177774-536599661-1113'    # LAB\Hortval-Auditors
+  admins: 'S-1-5-21-1392218957-823177774-536599661-1117'      # LAB\Hortval-Administrators
+  auditors: 'S-1-5-21-1392218957-823177774-536599661-1116'    # LAB\Hortval-Auditors
 ```
 
 Both keys take a SID with the name in the comment, exactly like `operators`, and
@@ -199,6 +222,22 @@ everywhere.
 operator can edit `audit.enabled`, an auditor cannot. Its members check the trail
 from the files, with `hortval audit verify -dir <directory> -trust <fingerprint>`
 — see [Who may verify](../administration/audit.md#who-may-verify).
+
+`hortval init` and `hortval install` write each group as its SID followed by its
+name in a comment: keep it that way. The comment is what Hortval prints in its
+reports and refusals — without it they show the SID. Hortval also compares it
+with the group's name in the directory, for the three keys, and warns when they
+differ: either the group was renamed, or the SID now points at another group.
+`hortval validate`, the end of the `install` report and the server's log carry
+the warning:
+
+```
+warning: service.operators: S-1-5-21-1392218957-823177774-536599661-1111 is LAB\Hortval-Operators in the directory, but the comment beside it says LAB\Wrong-Operators. Either the group was renamed — update the comment — or the SID was changed, which would let another group run any Hortval command under the service account
+warning: service.admins: S-1-5-21-1392218957-823177774-536599661-1117 is LAB\Hortval-Administrators in the directory, but the comment beside it says LAB\Wrong-Admins. Either the group was renamed — update the comment — or the SID was changed, which would let another group replace the binary this installation runs
+warning: service.auditors: S-1-5-21-1392218957-823177774-536599661-1116 is LAB\Hortval-Auditors in the directory, but the comment beside it says LAB\Wrong-Auditors. Either the group was renamed — update the comment — or the SID was changed, which would let another group read the audit trail
+```
+
+The check needs Windows and a reachable directory; it does not refuse anything.
 
 A name instead of a SID is refused with the command that resolves it:
 

@@ -62,6 +62,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'configuration/authorities',
             'configuration/adcs',
+            'configuration/adcs-templates',
           ],
         },
         {
@@ -144,6 +145,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Reference',
       items: [
+        'reference/reference-environment',
         'reference/faq',
         'reference/full-example',
         'reference/standards-compliance',

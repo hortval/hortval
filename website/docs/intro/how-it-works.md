@@ -44,7 +44,7 @@ ACME Client (certbot, acme.sh, Caddy…)
 The ACME client creates an account on Hortval by submitting a JWK public key. Hortval stores the account and issues a unique account URL.
 
 ### 2. Order Creation
-The client requests a certificate by submitting a list of DNS identifiers (e.g. `app.corp.internal`, `*.corp.internal`). Hortval creates an order with one authorization per identifier.
+The client requests a certificate by submitting a list of DNS identifiers (e.g. `app.corp.internal`, `*.corp.internal`). Hortval chooses the **issuance policy** that covers those names, then creates an order with one authorization per identifier. A name no policy covers is refused here.
 
 ### 3. Challenge Validation
 For each identifier, the client responds to a DNS-01, HTTP-01, or TLS-ALPN-01 challenge. Hortval validates the challenge asynchronously using its configured DNS validation profile.
@@ -54,8 +54,8 @@ The validation profile controls:
 - which DNS zones are in scope
 - which resolved IP ranges are allowed
 
-### 4. Issuance Policy Selection
-Once all challenges pass, the client submits a CSR to finalize the order. Hortval selects the appropriate **issuance policy** based on the requested identifiers.
+### 4. Finalization
+Once all challenges pass, the client submits a CSR to finalize the order. Hortval checks the CSR against the order's issuance policy, chosen at step 2 (see [Which policy an order uses](../configuration/issuance-policies.md#which-policy-an-order-uses)).
 
 The issuance policy defines:
 - which DNS names are allowed
@@ -68,7 +68,7 @@ Hortval submits the validated CSR to the configured ADCS authority through its n
 This step is asynchronous — Hortval polls ADCS until the certificate is ready.
 
 ### 6. Certificate Delivery
-The signed certificate (PEM chain, without private key) is stored and made available at the certificate URL. The client downloads it with a standard `GET` request.
+The signed certificate (PEM chain, without private key) is stored and made available at the certificate URL. The client downloads it with a signed POST-as-GET request (RFC 8555).
 
 ## Async Job Engine
 
@@ -78,11 +78,13 @@ Jobs are persisted in the database. If Hortval restarts mid-operation, jobs resu
 
 ## Security Model
 
-Hortval enforces a strict security model at issuance time:
+Hortval checks every certificate request against these rules before it reaches
+the CA. What the issued certificate contains is decided by the ADCS template —
+see [Templates that work](../configuration/adcs-templates.md).
 
 - **Certificate identity limited to DNS**: SAN contains only the validated DNS names — no IP, UPN, or email
-- **No identity fields**: `O`, `OU`, `DC`, `L`, `ST`, `C` are forbidden in Subject
-- **Restricted EKU**: only Server Authentication (`1.3.6.1.5.5.7.3.1`) is allowed
+- **No identity fields**: the Subject may carry a `CN` and nothing else — `O`, `OU`, `DC`, `L`, `ST`, `C` and any other attribute are refused
+- **Restricted EKU**: Server Authentication (`1.3.6.1.5.5.7.3.1`) only, unless the issuance policy lists more in `allowed-extra-eku`
 - **No UPN/email SAN**: prevents ADCS ESC attacks
 
 See [Security Model](../security/certificate-model.md) for full details.

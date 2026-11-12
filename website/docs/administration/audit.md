@@ -35,18 +35,15 @@ Omitting the `audit` block applies the defaults shown above.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Set to `false` to disable the audit writer entirely. No file is created and audit events are dropped silently. |
-| `dir` | `<configdir>/audit` | The directory holding the trail. The trail is written as a series of files — *segments* — each named after the instant it was opened, with one small record, `last.audit.json`, published beside them. See below. |
-| `path` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
-| `rotate.max-size-mb` | `50` | Where a segment is cut **during a run**: Hortval closes the current one and opens the next once it exceeds this size. **Changed in v0.9.6** — it was `0`. Set `0` for no size-driven rotation, which gives one segment per run. Nothing is ever deleted either way. |
+| `enabled` | `true` | Set to `false` to disable the audit writer entirely. No file is created and no event is recorded; the server says so at every start (`SECURITY: the audit trail is DISABLED (audit.enabled=false)`), and `hortval audit verify` answers that there is nothing to check. The trail already written stays where it is; `hortval uninstall --data` removes it. |
+| `dir` | `%CONFIGDIR%/audit` | The directory holding the trail. The trail is written as a series of files — *segments* — each named after the instant it was opened, with one small record, `last.audit.json`, published beside them. See below. |
+| `path` | — | Not accepted: the trail is a directory, `dir`. A configuration carrying `path` will not load. See [Upgrading](../upgrading.md) |
+| `rotate.max-size-mb` | `50` | Where a segment is cut **during a run**: Hortval closes the current one and opens the next once it exceeds this size. Set `0` for no size-driven rotation, which gives one segment per run. Nothing is ever deleted either way. |
 
-:::danger Removed in v0.9.4 — `rotate.max-backups`
-This field no longer exists, and **a configuration that still contains it is
-refused at startup**. Remove it before upgrading.
-
-The audit trail is a compliance artifact, not a log: its value lies in being
-complete. Deleting it by file count is not a setting, so the option was removed
-rather than validated against.
+:::danger `rotate.max-backups` does not exist
+A configuration that contains it is **refused at startup**. Hortval never
+deletes a segment: for a bounded retention, see
+[GDPR](../security/gdpr.md).
 :::
 
 ### Rotation is internal, and external rotation is not supported
@@ -116,7 +113,7 @@ not repeated here.
 
 | Event | When | Details |
 |---|---|---|
-| `account.create` | A new ACME account is created. The dedupe path (existing key reused) is silent. | `contact`: list of contact URIs declared by the client |
+| `account.create` | A new ACME account is created. The dedupe path (existing key reused) is silent. | _(none)_ — the contact addresses stay in the database, where an account update can change or erase them |
 | `account.keychange` | An account's JWK is rotated successfully via `keyChange`. | `old_thumbprint`, `new_thumbprint` |
 | `account.deactivate` | An account is set to `deactivated` by its owner. | _(none)_ |
 
@@ -468,29 +465,29 @@ one artifact where the difference between them matters.
 
 **An auditors group exists so that reading the trail and being able to switch it
 off are not the same person**: `audit.enabled` lives in the configuration, which
-operators write. An auditor cannot open the configuration at all — which is why
-their command takes `-dir` and needs no database, no configuration and no
-elevation.
+operators write. An auditor cannot open the configuration at all, and their
+command needs no database, no configuration and no elevation. Without `-dir`, it
+looks for the trail beside the configuration it cannot read, and says what it
+assumed; with `-trust`, the verdict is anchored on the fingerprint you were
+given.
 
 Operators and administrators reach every sub-command. On an installation that
 declares a service account, those commands are handed to the control service and
 run under it, so an ordinary console is enough; an elevated console reaches the
 same commands.
 
-Rights are posed by `hortval install` when it creates the directory, from the
-groups the configuration declares. Administrators and the system keep full
+Rights are posed by `hortval install` at every run, from the groups the
+configuration declares. Administrators and the system keep full
 control; nothing is granted to ordinary users. The entries are inherited by the
 segments, so a copy made with its permissions keeps them.
 
-:::note Changing a group later needs one more step
-A zone keeps the rights it was given when it was created. If you edit
-`service.operators`, `service.auditors` or `service.admins` afterwards, the
-directory still carries the previous declaration — so a group may keep write
-access to the trail that the configuration no longer grants it.
-
-`hortval install` reports it, naming the zones concerned, and changes nothing on
-its own: you may have widened a directory on purpose. Pass
-`hortval install --reset-zone-acl` to write the declared rights again.
+:::note Changing a group
+After editing `service.operators`, `service.auditors` or `service.admins`, run
+`hortval install -f <config>` again: it grants the rights the configuration
+now names. An entry it no longer names — the previous group — is kept and
+reported, since you may have widened a directory on purpose. Pass
+`hortval install --reset-zone-acl` to remove every entry the configuration does
+not name.
 :::
 
 On an installation that declares the three groups, the audit directory carries
@@ -499,7 +496,7 @@ exactly that:
 ```text
 C:\ProgramData\hortval\audit BUILTIN\Administrators:(OI)(CI)(F)
                              NT AUTHORITY\SYSTEM:(OI)(CI)(F)
-                             LAB\gmsa-hortval$:(OI)(CI)(M)
+                             LAB\gmsa-t0core$:(OI)(CI)(M)
                              LAB\Hortval-Administrators:(OI)(CI)(M)
                              LAB\Hortval-Operators:(OI)(CI)(M)
                              LAB\Hortval-Auditors:(OI)(CI)(RX)

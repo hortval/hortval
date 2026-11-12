@@ -14,7 +14,8 @@ on a machine joined to the domain of the ADCS CA, up to a running server.
 - An **elevated** console: registering the services needs it.
 - The binary, downloaded (see [Installation → Get the binary](installation.md#step-0--get-the-binary)).
 - The **CA name** as `certutil -CA` shows it (`MACHINE\CA-name`), and a published
-  **certificate template** for server certificates.
+  **certificate template** for server certificates. To create one that works,
+  with the keys ACME clients send: [Templates that work](../configuration/adcs-templates.md).
 - The **account the services will run under**. A group-managed service account
   (gMSA) needs no password. Its rights — on the template, on the CA, on this
   server — are listed in [Installation → What the service account needs](installation.md#what-the-service-account-needs).

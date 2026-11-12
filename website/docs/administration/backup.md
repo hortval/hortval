@@ -18,8 +18,8 @@ and SQL Server users should follow their standard DBA tooling — see the
 | `<workdir>/server-certificate-cache/` | TLS bundles for the ACME endpoint | File copy |
 | `<workdir>/fakepki/` | Fake PKI CA + key (only if running the fake authority) | File copy |
 | `<workdir>/server_id` | **This node&#39;s identity.** One small file. Restore it, or the first start refuses and asks you to run `hortval node join`. | File copy |
-| `<state-dir>/` | **What the installation records about itself**: `identity.json` (the installation it belongs to, the account it runs as, the machine it was set up on) and `version_history`. By default `<configdir>/state`. Without `identity.json`, a start on a database that holds an installation refuses and asks for `hortval node join`. | Directory copy |
-| `<audit.dir>/` | The audit trail (when enabled): every segment **and** `last.audit.json`. A directory, not a file, and by default outside the workdir — `<configdir>/audit`. | Directory copy |
+| `<state-dir>/` | **What the installation records about itself**: `identity.json` (the installation it belongs to, the account it runs as, the machine it was set up on) and `version_history`. By default `%CONFIGDIR%/state`. Without `identity.json`, a start on a database that holds an installation refuses and asks for `hortval node join`. | Directory copy |
+| `<audit.dir>/` | The audit trail (when enabled): every segment **and** `last.audit.json`. A directory, not a file, and by default outside the workdir — `%CONFIGDIR%/audit`. | Directory copy |
 | `config.yml` | Server configuration | File copy |
 | Let&#39;s Encrypt cache | `tls-certificate-manager.lets-encrypt.cache-dir`, may be outside workdir | File copy if configured |
 

@@ -51,14 +51,13 @@ rate-limiting:
 
 ## How It Works
 
-Rate limits are enforced at six layers, in order:
+Where each limit applies, in the order it is checked:
 
-1. **Global per-IP** — token bucket on **every** endpoint, checked before any cryptographic work.
-2. **Abuse per-IP** — marks an IP that behaves in a way no conformant client does.
-3. **Operation-specific** — tighter caps on account creation (per IP) and order creation (per account).
-4. **Duplicate Certificate** — DB-backed defense against repeat issuance for the same FQDN set.
-5. **Failed Validation** — in-memory defense against clients with broken DNS / unreachable challenge targets.
-6. **Pending Authorizations** — DB-backed cap on in-flight authzs per account.
+| When | Limits |
+|---|---|
+| every request, before any cryptographic work | **Abuse** (a marked IP is refused), then **Global** (per IP) |
+| `new-account` | **Account Creation** (per IP) |
+| `new-order`, after the issuance policy and the licence | **Duplicate Certificate**, then **Failed Validation**, then [order reuse](#order-reuse), then **Order Creation**, then **Pending Authorizations** (all per account) |
 
 When a limit is hit, the server replies with HTTP 429 (`urn:ietf:params:acme:error:rateLimited`) and a `Retry-After` header.
 
@@ -87,7 +86,7 @@ rate-limiting:
     - "2001:db8::/32"
 ```
 
-Any client whose IP matches a whitelist entry bypasses `global`, `account-creation` **and `order-creation`**. The limits that remain in force are the ones that do not consult the source IP at all: `duplicate-certificate`, `failed-validation` and `pending-authorizations` — all account-scoped and database- or account-keyed. Whitelisting therefore removes the per-IP request and order ceilings, but not the issuance safeguards behind them.
+Any client whose IP matches a whitelist entry bypasses `global`, `abuse`, `account-creation` **and `order-creation`**. The limits that remain in force are the ones that do not consult the source IP: `duplicate-certificate`, `failed-validation` and `pending-authorizations`, all per account. Whitelisting therefore removes the per-IP request and order ceilings, but not the issuance safeguards behind them.
 
 Use this sparingly: typical setups don't need a whitelist at all.
 
@@ -256,7 +255,7 @@ Authorizations are not shared between different orders.
 
 ## Duplicate Certificate
 
-Anti-runaway defense, **DB-backed**. Counts non-revoked certificates issued to an account for the same canonical FQDN set within a rolling time window. Targeted at the most damaging failure mode: a misconfigured client looping on the same domain.
+Anti-runaway defense, counted from the database, so it survives a restart. Counts non-revoked certificates issued to an account for the same canonical FQDN set within a rolling time window. Targeted at the most damaging failure mode: a misconfigured client looping on the same domain.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -274,7 +273,7 @@ Identifiers in the `newOrder` request are:
 4. Deduplicated
 5. Sorted
 
-Wildcards are preserved (`*.example.com` ≠ `example.com`). The canonical list is hashed with SHA-256 and stored on the order; subsequent orders comparing the same hash count toward the limit.
+Wildcards are preserved (`*.example.com` ≠ `example.com`). Two orders count as the same set when their canonical lists are identical.
 
 ### Revoked certificates are excluded
 
@@ -295,7 +294,7 @@ Disable it by setting `enabled: false`.
 
 ## Failed Validation
 
-In-memory token bucket per `(account, hostname)`. Counts challenge failures (challenge transitioning to `invalid`) and refuses new authorizations for that pair once the cap is hit. Targets misconfigured clients with broken DNS, unreachable port 80, or wrong TLS-ALPN setup — without this, such clients endlessly retry and burn worker capacity.
+Token bucket per `(account, hostname)`, kept in memory. Counts challenge failures (challenge transitioning to `invalid`) and refuses new authorizations for that pair once the cap is hit. Targets misconfigured clients with broken DNS, unreachable port 80, or wrong TLS-ALPN setup — without this, such clients endlessly retry and burn worker capacity.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -309,12 +308,8 @@ In-memory token bucket per `(account, hostname)`. Counts challenge failures (cha
 - The next `newOrder` request for the same hostname checks the counter:
   - If under the cap → order created normally.
   - If at the cap → HTTP 429 with `Retry-After` set to the time until at least one slot frees up.
-- Counters live in memory only — they are lost on restart, which is fine: a misconfigured client that survives a restart will rediscover its broken setup within a few seconds and the counter will refill.
+- Counters live in memory only and are lost on restart; a client that keeps failing fills them again.
 - Wildcards are separate from the base name (`*.example.com` and `example.com` have independent counters).
-
-### Why in-memory and not DB-backed
-
-The window is short (1h) and the goal is to short-circuit live abuse, not to enforce a long-term quota. Tracking in memory avoids DB writes on the hot failure path; an in-memory miss after a restart costs at most one extra burst of failures before the counter rebuilds.
 
 ## Pending Authorizations
 
