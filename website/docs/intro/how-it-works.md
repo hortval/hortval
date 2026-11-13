@@ -1,9 +1,9 @@
 ---
 sidebar_position: 2
-title: How It Works
+title: How it works
 ---
 
-# How It Works
+# How it works
 
 ## Architecture Overview
 

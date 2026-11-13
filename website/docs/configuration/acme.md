@@ -1,9 +1,9 @@
 ---
 sidebar_position: 9
-title: ACME validation
+title: ACME settings
 ---
 
-# ACME validation
+# ACME settings
 
 The `acme` section sets what a challenge validation may spend, and how far it may
 walk.

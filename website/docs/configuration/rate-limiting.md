@@ -1,9 +1,9 @@
 ---
 sidebar_position: 12
-title: Rate Limiting
+title: Rate limiting
 ---
 
-# Rate Limiting
+# Rate limiting
 
 Hortval enforces several rate limits to protect the ACME endpoint from abuse and to prevent runaway clients from issuing thousands of certificates for the same names. All limits are configurable and individually disablable.
 

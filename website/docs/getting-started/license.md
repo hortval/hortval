@@ -1,9 +1,9 @@
 ---
 sidebar_position: 3
-title: License
+title: Licensing an installation
 ---
 
-# License
+# Licensing an installation
 
 :::tip If you're just getting started
 Most operators don't need this page in detail —

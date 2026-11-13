@@ -1,9 +1,9 @@
 ---
 sidebar_position: 14
-title: Windows Services
+title: Windows services
 ---
 
-# Windows Services
+# Windows services
 
 Hortval runs as a Windows service. The installer registers **two** of them under the same account: the resident service that answers ACME, and a *control* service that exists so administrative commands run under that account rather than under whoever typed them.
 

@@ -1,9 +1,9 @@
 ---
 sidebar_position: 1
-title: Full Configuration Example
+title: Full configuration example
 ---
 
-# Full Configuration Example
+# Full configuration example
 
 A complete configuration file with every section. Optional fields are shown with their default value or a representative example; the file passes `hortval validate`.
 

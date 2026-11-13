@@ -1,9 +1,9 @@
 ---
 sidebar_position: 1
-title: Certificate Security Model
+title: Certificate security model
 ---
 
-# Certificate Security Model
+# Certificate security model
 
 Hortval enforces a strict identity model on every certificate request. The Subject, SAN and structure rules below are **mandatory and not configurable**; the only setting is the list of extra EKUs a policy may accept (`csr.allowed-extra-eku`).
 

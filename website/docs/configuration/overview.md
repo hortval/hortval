@@ -3,7 +3,7 @@ sidebar_position: 1
 title: Overview
 ---
 
-# Configuration Overview
+# Configuration overview
 
 Hortval is configured with a single YAML file. The parser is strict: unknown fields, malformed YAML, and missing required relationships all cause startup to fail with an explicit error.
 

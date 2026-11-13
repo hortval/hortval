@@ -1,9 +1,9 @@
 ---
 sidebar_position: 8
-title: TLS Certificate Manager
+title: TLS certificate manager
 ---
 
-# TLS Certificate Manager
+# TLS certificate manager
 
 The `tls-certificate-manager` section configures the TLS certificate that Hortval uses for its **own HTTPS endpoint** — not the certificates it issues to clients.
 Every hostname listed in `server.url` must be covered by exactly one bundle, or the server will not start.

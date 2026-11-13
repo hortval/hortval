@@ -1,9 +1,9 @@
 ---
 sidebar_position: 3
-title: Plans & Pricing
+title: Plans & pricing
 ---
 
-# Plans & Pricing
+# Plans & pricing
 
 ## Plans
 

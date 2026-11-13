@@ -1,9 +1,9 @@
 ---
 sidebar_position: 2
-title: ADCS Configuration
+title: ADCS configuration
 ---
 
-# ADCS Configuration
+# ADCS configuration
 
 :::tip Connector choice
 Hortval reaches ADCS through a **native in-process connector by default**

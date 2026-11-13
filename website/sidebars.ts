@@ -14,7 +14,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'Getting Started',
+      label: 'Getting started',
       items: [
         'getting-started/installation',
         'getting-started/wizard',
@@ -25,7 +25,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'ACME Clients',
+      label: 'ACME clients',
       items: [
         'clients/certbot',
         'clients/lego',

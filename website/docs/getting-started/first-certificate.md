@@ -3,7 +3,7 @@ sidebar_position: 5
 title: First certificate
 ---
 
-# First Certificate
+# First certificate
 
 Goal: prove your Hortval instance works end-to-end by issuing one certificate. We use **certbot** with **HTTP-01** because it's the safest "out of the box" combination — certbot (2.x and later) defaults to an **ECDSA P-256** key and asks for no EKU, which line up with Hortval's default policy without any tuning. (On an older certbot that still defaults to RSA 2048, add `--key-type ecdsa` — RSA 2048 is below the default `min-rsa-bits: 3072` and would be refused.)
 

@@ -1,9 +1,9 @@
 ---
 sidebar_position: 2
-title: Database Schema
+title: Database schema
 ---
 
-# Database Schema
+# Database schema
 
 Hortval's schema travels inside the binary. A restart applies additive changes
 on its own; anything heavier waits for an explicit

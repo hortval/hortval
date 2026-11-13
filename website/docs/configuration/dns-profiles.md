@@ -1,9 +1,9 @@
 ---
 sidebar_position: 3
-title: DNS Validation Profiles
+title: DNS validation profiles
 ---
 
-# DNS Validation Profiles
+# DNS validation profiles
 
 DNS validation profiles define **how Hortval resolves and validates DNS challenges**. Each profile controls which DNS zones are in scope, which resolver to use, and which resolved IP addresses are acceptable.
 

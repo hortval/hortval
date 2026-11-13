@@ -3,7 +3,7 @@ sidebar_position: 4
 title: Minimal configuration
 ---
 
-# Minimal Configuration
+# Minimal configuration
 
 Hortval is configured with a single YAML file. This page shows the smallest valid configuration to get started.
 

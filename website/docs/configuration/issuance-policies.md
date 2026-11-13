@@ -1,9 +1,9 @@
 ---
 sidebar_position: 4
-title: Issuance Policies
+title: Issuance policies
 ---
 
-# Issuance Policies
+# Issuance policies
 
 Issuance policies define **which certificate requests Hortval will accept** and what constraints apply. Every order is evaluated against an issuance policy before any certificate is issued.
 

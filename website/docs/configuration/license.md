@@ -1,9 +1,9 @@
 ---
 sidebar_position: 10
-title: License
+title: License settings
 ---
 
-# License Configuration
+# License settings
 
 The `license` section controls optional online checks and auto-renew behavior.
 

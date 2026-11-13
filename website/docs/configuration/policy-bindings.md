@@ -1,9 +1,9 @@
 ---
 sidebar_position: 5
-title: Policy Bindings
+title: Policy bindings
 ---
 
-# Policy Bindings
+# Policy bindings
 
 Policy bindings connect **issuance policies** to **authorities**. They define which ADCS backend(s) handle certificate requests for a given policy, and the selection strategy when multiple authorities are available.
 

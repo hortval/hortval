@@ -1,9 +1,9 @@
 ---
 sidebar_position: 6
-title: Audit Log
+title: Audit log
 ---
 
-# Audit Log
+# Audit log
 
 Hortval writes a tamper-evident audit trail of business decisions and
 security-relevant events: account lifecycle, order creation, authorization
