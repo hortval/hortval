@@ -48,7 +48,7 @@ Your ADCS never changes. Your ACME clients don't know they're talking to an inte
 | **ADCS-native** | Connects to ADCS in-process — no `certreq.exe` child process, no ADCS changes required (a `certreq.exe` connector remains available as a fallback) |
 | **Secure by default** | Conservative defaults: RSA 3072-bit minimum, strict algorithm allow-list |
 | **Hardened against ADCS attacks** | The request sent to your CA carries validated DNS names only — no UPN, `otherName`, email or arbitrary Subject. What the CA adds is set by your template: see [Hardening](../security/hardening.md) |
-| **Isolated networks** | Supports segmented environments (v2.0) |
+| **Isolated networks** | Runs with no outbound connection at all: set `license.offline: true` and install the licence file by hand, with `hortval license install` — see [Outbound connections](../security/outbound-connections.md#turning-it-off--offline-mode) |
 | **Auditable** | Full audit log of all certificate operations |
 
 ## What Hortval Is Not

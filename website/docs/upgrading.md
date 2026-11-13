@@ -26,6 +26,314 @@ Before any upgrade, back up **the database, the installation directory and the
 configuration**. Keep the database copy even for a release that does not seem to
 need one: it is the only part you cannot rebuild.
 
+## Moving from 0.9.5 to 0.9.6
+
+From 0.9.6 Hortval installs and runs as a Windows service: the binary goes to
+`C:\Program Files\Hortval`, the configuration and the data to
+`C:\ProgramData\hortval`. Six changes to `config.yml` stop startup. The
+procedure below takes an installation run from a folder of your own to the
+service; the sections after it detail each change.
+
+### From a folder to the service, step by step
+
+The example starts from what `hortval init` 0.9.5 writes: `hortval.exe`,
+`config.yml` and `workdir\` side by side in `C:\hortval`, the server started from
+a console. Adapt the folder name to yours.
+
+```
+Before — 0.9.5, run by hand              After — 0.9.6, installed as a service
+
+C:\hortval\                              C:\Program Files\Hortval\
+├── hortval.exe        (0.9.5)           └── hortval.exe                  (0.9.6)
+├── config.yml                           C:\ProgramData\hortval\
+└── workdir\                             ├── config.yml                   (edited copy)
+    ├── db.sqlite                        ├── workdir\
+    ├── db.sqlite-wal                    │   ├── db.sqlite\               (now a directory)
+    ├── db.sqlite-shm                    │   │   ├── db.sqlite
+    ├── audit.log                        │   │   ├── db.sqlite-wal
+    ├── server-certificate-cache\        │   │   └── db.sqlite-shm
+    └── server_id                        │   ├── audit.log                (0.9.5 trail, archive)
+                                         │   ├── server-certificate-cache\
+C:\hortval\ stays as it was: it is the    │   └── server_id
+way back to 0.9.5.                       ├── audit\                      (new signed trail)
+                                         ├── logs\
+                                         └── state\
+```
+
+With PostgreSQL or SQL Server there is no database file in `workdir\`: the
+database stays where it is and `database.dsn` is unchanged. **Back it up before
+the first 0.9.6 start**, which updates its schema; the rest of the procedure is
+the same.
+
+**Before you start: the service account.** 0.9.5 ran under the account that
+started it from the console. The 0.9.6 services run under the account
+`service.account` names, which needs its own rights: on the certificate
+template, on the CA, and the right to log on as a service, which `install`
+grants. Prepare it first — a gMSA, or a dedicated domain account whose password
+`install` asks for — with the rights listed in
+[Installation → What the service account needs](./getting-started/installation.md#what-the-service-account-needs),
+and the three groups that manage Hortval. The commands are on
+[Reference environment → The accounts](./reference/reference-environment.md#the-accounts).
+After adding the account to the group that holds the rights on the template,
+the service must start afresh to see it.
+
+**1. Stop 0.9.5 and back up.** Stop the server with Ctrl+C in its console. Copy
+`C:\hortval\config.yml` aside, and the whole `C:\hortval` folder if you can: the
+steps below copy from it and never change it, so it remains your way back (see
+[Going back to 0.9.5](#going-back-to-095)).
+
+**2. Create the installation directory, and copy the configuration and the
+working directory into it**, in PowerShell. `C:\ProgramData\hortval` must not
+exist yet: `New-Item` refuses if it does, and the copy would land inside the
+existing directory.
+
+```powershell
+New-Item -ItemType Directory C:\ProgramData\hortval
+Copy-Item C:\hortval\config.yml C:\ProgramData\hortval\config.yml
+Copy-Item C:\hortval\workdir C:\ProgramData\hortval\workdir -Recurse
+```
+
+`workdir: "%CONFIGDIR%/workdir"` follows the configuration: with the
+configuration in `C:\ProgramData\hortval`, the working directory is
+`C:\ProgramData\hortval\workdir`.
+
+**3. Put the SQLite database into its directory** (SQLite only):
+
+```powershell
+Set-Location C:\ProgramData\hortval\workdir
+New-Item -ItemType Directory moved
+Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
+Rename-Item moved db.sqlite
+```
+
+A `db.sqlite` left as a file stops the start (`db.sqlite exists and is not a
+directory, so database.dir cannot be created there`); `hortval validate` does
+not see it.
+
+**4. Edit the copy, `C:\ProgramData\hortval\config.yml`.**
+
+- Under `database:`, delete the `path:` line: the database is now in the
+  directory `database.dir` names, `%WORKDIR%/db.sqlite` by default. Do the same
+  for `audit.path` and `logs.file` if you set them — see
+  [Three keys name a directory, not a file](#three-keys-name-a-directory-not-a-file).
+- Under the authority's `configuration:`, delete `default-timeout: 10m`. The 0.9.5
+  wizard wrote it, and 0.9.6 warns that it is longer than a job may run
+  (`default-timeout (10m0s) >= workers.max-job-duration (5m0s)`); without the
+  line, the default is 4 minutes.
+- Declare the key your template signs, on the issuance policy or on the
+  authority. For the ECDSA P-256 template of
+  [Templates that work](./configuration/adcs-templates.md):
+
+  ```yaml
+  issuance-policies:
+    - name: default
+      dns:
+        allow:
+          - ".corp.internal/2"
+      signature:
+        allowed-algorithms:
+          - ECDSA-SHA256
+        allowed-ec-curves:
+          - P-256
+  ```
+
+  Without it, `install` sets everything up but does not arm the start, and
+  returns `5`:
+
+  ```
+  issuance policies: allows ECDSA P-384, RSA 3072, which NO authority
+    bound to it accepts (they accept ECDSA P-256) — a client using one
+    of them will see its order go invalid
+  ```
+- Add the `service:` section: the account the services run under and the three
+  groups, each SID with its name in a comment — see
+  [Windows Services](./configuration/service.md). On any machine of the domain,
+  this prints the SID of one group; run it for each of the three:
+
+  ```powershell
+  ([Security.Principal.NTAccount]'LAB\Hortval-Operators').Translate([Security.Principal.SecurityIdentifier]).Value
+  ```
+
+  ```
+  S-1-5-21-1392218957-823177774-536599661-1111
+  ```
+
+  ```yaml
+  service:
+    account: 'LAB\gmsa-t0core$'
+    operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
+    admins: 'S-1-5-21-1392218957-823177774-536599661-1117'      # LAB\Hortval-Administrators
+    auditors: 'S-1-5-21-1392218957-823177774-536599661-1116'    # LAB\Hortval-Auditors
+  ```
+
+Run `.\hortval.exe validate -f C:\ProgramData\hortval\config.yml` **with the
+0.9.6 binary** until it answers `OK`. It stops at the first key it no longer
+knows:
+
+```
+config invalid: invalid YAML: root.database.path: key retired — use database.dir, the directory holding the database
+```
+
+**5. Install, from the 0.9.6 binary, in an elevated console:**
+
+```powershell
+.\hortval.exe install -f C:\ProgramData\hortval\config.yml
+```
+
+It recognises the data of the server you ran by hand and keeps it, finds the
+configuration already in place, and registers the services. The installation
+key, the licence or the cold-start window, and the ACME accounts are those of
+0.9.5:
+
+```
+state         : an instance has already served from C:\ProgramData\hortval\workdir, and it carries no installation journal — either it predates that journal, or it was started by hand before being installed as a service. Its data is kept: every step below examines what it finds before touching anything.
+ok            : config           C:\ProgramData\hortval\config.yml already holds the same bytes
+⚠ not ours    : C:\ProgramData\hortval\workdir\audit.log — left untouched, nothing declares it
+installation  : INST-W14VQB-YKJ51C-VTPX6T-85WRRM-XZFAQ4
+licence       : none
+cold-start    : open until 2026-11-20 09:45 UTC (plan free)
+done          : boot-arming      hortval now starts on its own at boot, delayed
+```
+
+The 0.9.5 `audit.log` is left as it is: see
+[Keep the 0.9.5 audit log as an archive](#keep-the-095-audit-log-as-an-archive).
+
+**6. Start the service, with the installed binary:**
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" start
+```
+
+From then on, run every command with the installed binary, and edit
+`C:\ProgramData\hortval\config.yml`. A command that hands work to the services —
+`start`, `migrate`, `diag`, `backup create`… — refuses from any other copy, with
+exit code `72`. Keep `C:\hortval` with the 0.9.5 binary as long as you keep the
+0.9.5 audit log.
+
+**7. ACME clients need no change.** 0.9.6 serves the directory at the root, as
+0.9.5 did, and at `/acme/directory`; the root shows its HTML page only to a
+browser. A certbot account registered on 0.9.5 with `--server https://<host>/`
+renews on 0.9.6 as it is.
+
+### `workdir` may not be the directory holding the configuration
+
+The service must be able to write its working directory and must not be able to
+write the configuration it runs under, so one directory cannot be both. If your
+`workdir` points at the directory your `config.yml` sits in, move it below:
+
+```yaml
+workdir: "%CONFIGDIR%/workdir"
+```
+
+That is what `hortval init` writes, and what the default has always been.
+
+### Three keys name a directory, not a file
+
+| Until 0.9.5 | From 0.9.6 | The file inside |
+|---|---|---|
+| `database.path` | `database.dir` | `db.sqlite` |
+| `audit.path` | `audit.dir` | `audit.log` |
+| `logs.file` | `logs.dir` | `hortval.log` |
+
+The name inside each directory is fixed, so the directory is what carries the
+permissions and every rotated segment inherits them. A configuration carrying one
+of the old keys does not load; the binary names the replacement.
+
+### Move the SQLite database into its new directory
+
+`database.dir` defaults to `%WORKDIR%/db.sqlite` — a *directory* with the name the
+file used to have. If you never set `database.path`, that name is already taken by
+the database, and startup stops with `db.sqlite exists and is not a directory`.
+
+That is deliberate: the alternative was a server creating an empty database at a
+new address and leaving your data beside it, unreferenced.
+
+**The file inside keeps its name, so nothing is renamed.** Go to the working
+directory first — `C:\ProgramData\hortval\workdir` for an installed service:
+
+```powershell
+Set-Location C:\ProgramData\hortval\workdir
+New-Item -ItemType Directory moved
+Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
+Rename-Item moved db.sqlite
+```
+
+Move **all three files**. `-wal` and `-shm` take their names from the database, and
+a database opened without its `-wal` has lost every transaction not yet
+checkpointed.
+
+### Keep the 0.9.5 audit log as an archive
+
+From 0.9.6 every audit line is signed, and this release does not check a trail
+written before it: the 0.9.5 trail is chained, not signed. Leave `audit.log` and
+its dated segments where they are — do not move them into `audit.dir` — and keep
+the 0.9.5 binary to check them. `audit.dir` starts a new trail.
+
+The application log needs no gesture: move its files into `logs.dir` if you want
+them beside the new ones.
+
+### `database.dsn` is not accepted for SQLite
+
+Use `database.dir`. PostgreSQL and SQL Server keep `dsn` unchanged.
+
+A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
+`busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1` and
+`10000`.
+
+### An issuance policy's `max-san` must fit the per-account limits
+
+A policy whose `max-san` is above `rate-limiting.pending-authorizations.max` or
+`rate-limiting.order-creation.san-budget-per-account-per-hour` is refused, when
+that limit is enabled. A policy without `max-san` accepts 100 names, so a limit
+set below 100 is refused too:
+
+```
+issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
+```
+
+A configuration copied from the full example of earlier releases has exactly
+this: `max-san: 50` with `max: 30`. Raise the limit the message names, or remove
+the `rate-limiting` keys you did not mean to set: the defaults are now `300` for
+both. See [Rate Limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
+
+### Orders live 24 hours
+
+An order and its authorizations expire after 24 hours, not 7 days. Where the
+DNS-01 record is placed by hand, the client must answer within that time.
+
+## Going back to 0.9.5
+
+Back up before the upgrade: going back is restoring the 0.9.5 side, not
+undoing what 0.9.6 did.
+
+- **The configuration.** 0.9.5 refuses the keys 0.9.6 added — `service:`,
+  `installer:`, `database.dir`, `audit.dir`, `logs.dir`, `state-dir`, an
+  authority's `signature:` block — and returns `2`:
+
+  ```
+  config invalid: invalid YAML: invalid YAML: root.service: unknown field
+  ```
+
+  Keep your 0.9.5 configuration and run 0.9.5 with it.
+- **The SQLite database.** It is now the file inside `database.dir`
+  (`<workdir>/db.sqlite/db.sqlite` by default). Point the 0.9.5 `database.path`
+  at that file, or move the three files back. 0.9.5 starts on it and says so:
+
+  ```
+  ACME: the database is ahead of this binary, but every version above it declares an older binary may run — v2:revertcompat
+  ```
+- **The licence.** 0.9.5 reads the licence as it stood when 0.9.6 first started.
+  A licence installed or renewed under 0.9.6 is not seen by 0.9.5.
+- **The audit trail.** 0.9.5 cannot read a trail written by 0.9.6. Keep the
+  segments of `audit.dir` as a closed archive, with the 0.9.6 binary to check them.
+- **The services.** Remove them with the installed 0.9.6 binary,
+  `hortval uninstall` with no flag: the services go, the data stays. See
+  [Uninstall](./administration/uninstall.md).
+
+## Earlier releases
+
+The sections below cover the moves from 0.9.1 to 0.9.5.
+
 ## Check before you switch
 
 The new binary can inspect your existing configuration without touching your
@@ -191,7 +499,7 @@ Segments are written beside them as `<name>.<UTC timestamp>Z.<discriminant>.<ext
 and are never renamed.
 
 Both keys were replaced in 0.9.6 by `logs.dir` and `audit.dir`, which name the
-containing directory — see [Moving to 0.9.6](#moving-to-096). The segment naming
+containing directory — see [Moving to 0.9.6](#moving-from-095-to-096). The segment naming
 is unchanged.
 
 Two consequences:
@@ -363,133 +671,6 @@ The one break in 0.9.2 is `dns-validation-profiles[].zones[].protocol`: a value
 other than `udp`, `tcp` or empty was parsed and then ignored, and is now refused.
 Note also that `tcp` came to mean TCP with **no UDP fallback**, where before the
 setting did nothing at all.
-
-## Moving to 0.9.6
-
-Six changes to `config.yml`, and all six stop startup. `hortval validate`
-reports them together. Then the installation itself changes: from 0.9.6 Hortval
-installs and runs as a Windows service.
-
-### `workdir` may not be the directory holding the configuration
-
-The service must be able to write its working directory and must not be able to
-write the configuration it runs under, so one directory cannot be both. If your
-`workdir` points at the directory your `config.yml` sits in, move it below:
-
-```yaml
-workdir: "%CONFIGDIR%/workdir"
-```
-
-That is what `hortval init` writes, and what the default has always been.
-
-### Three keys name a directory, not a file
-
-| Until 0.9.5 | From 0.9.6 | The file inside |
-|---|---|---|
-| `database.path` | `database.dir` | `db.sqlite` |
-| `audit.path` | `audit.dir` | `audit.log` |
-| `logs.file` | `logs.dir` | `hortval.log` |
-
-The name inside each directory is fixed, so the directory is what carries the
-permissions and every rotated segment inherits them. A configuration carrying one
-of the old keys does not load; the binary names the replacement.
-
-### Move the SQLite database into its new directory
-
-`database.dir` defaults to `%WORKDIR%/db.sqlite` — a *directory* with the name the
-file used to have. If you never set `database.path`, that name is already taken by
-the database, and startup stops with `db.sqlite exists and is not a directory`.
-
-That is deliberate: the alternative was a server creating an empty database at a
-new address and leaving your data beside it, unreferenced.
-
-**The file inside keeps its name, so nothing is renamed.** From the working
-directory:
-
-```powershell
-New-Item -ItemType Directory moved
-Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
-Rename-Item moved db.sqlite
-```
-
-Move **all three files**. `-wal` and `-shm` take their names from the database, and
-a database opened without its `-wal` has lost every transaction not yet
-checkpointed.
-
-### Keep the 0.9.5 audit log as an archive
-
-From 0.9.6 every audit line is signed, and this release does not check a trail
-written before it: the 0.9.5 trail is chained, not signed. Leave `audit.log` and
-its dated segments where they are — do not move them into `audit.dir` — and keep
-the 0.9.5 binary to check them. `audit.dir` starts a new trail.
-
-The application log needs no gesture: move its files into `logs.dir` if you want
-them beside the new ones.
-
-### `database.dsn` is not accepted for SQLite
-
-Use `database.dir`. PostgreSQL and SQL Server keep `dsn` unchanged.
-
-A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
-`busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1` and
-`10000`.
-
-### An issuance policy's `max-san` must fit the per-account limits
-
-A policy whose `max-san` is above `rate-limiting.pending-authorizations.max` or
-`rate-limiting.order-creation.san-budget-per-account-per-hour` is refused, when
-that limit is enabled. A policy without `max-san` accepts 100 names, so a limit
-set below 100 is refused too:
-
-```
-issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
-```
-
-A configuration copied from the full example of earlier releases has exactly
-this: `max-san: 50` with `max: 30`. Raise the limit the message names, or remove
-the `rate-limiting` keys you did not mean to set: the defaults are now `300` for
-both. See [Rate Limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
-
-### Install it as a service
-
-On Windows, `hortval install -f <config>` puts 0.9.6 in place: it copies the
-binary to `C:\Program Files\Hortval`, the configuration to
-`C:\ProgramData\hortval`, and registers the services. Stop the service you ran
-0.9.5 under first. See [Installation](./getting-started/installation.md).
-
-From then on, run commands with the **installed** binary,
-`C:\Program Files\Hortval\hortval.exe`. A command that hands work to the
-services — `start`, `migrate`, `diag`, `backup create`… — refuses from any other
-copy, with exit code `72`: *this binary is not the one the service runs*.
-
-### Orders live 24 hours
-
-An order and its authorizations expire after 24 hours, not 7 days. Where the
-DNS-01 record is placed by hand, the client must answer within that time.
-
-## Going back to 0.9.5
-
-Back up before the upgrade: going back is restoring the 0.9.5 side, not
-undoing what 0.9.6 did.
-
-- **The configuration.** 0.9.5 refuses `database.dir`, `audit.dir`, `logs.dir`,
-  `state-dir` and an authority's `signature:` block as unknown keys
-  (`root.authorities[0].signature: unknown field`). Keep your 0.9.5
-  configuration and run 0.9.5 with it.
-- **The SQLite database.** It is now the file inside `database.dir`
-  (`<workdir>/db.sqlite/db.sqlite` by default). Point the 0.9.5 `database.path`
-  at that file, or move the three files back. 0.9.5 starts on it and says so:
-
-  ```
-  ACME: the database is ahead of this binary, but every version above it declares an older binary may run — v2:revertcompat
-  ```
-- **The licence.** 0.9.5 reads the licence as it stood when 0.9.6 first started.
-  A licence installed or renewed under 0.9.6 is not seen by 0.9.5.
-- **The audit trail.** 0.9.5 cannot read a trail written by 0.9.6. Keep the
-  segments of `audit.dir` as a closed archive, with the 0.9.6 binary to check them.
-- **The services.** Remove them with the installed 0.9.6 binary,
-  `hortval uninstall` with no flag: the services go, the data stays. See
-  [Uninstall](./administration/uninstall.md).
 
 ## Replacing an installed binary
 

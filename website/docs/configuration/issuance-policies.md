@@ -173,7 +173,7 @@ exists when the **template** lists more.
 Each extra purpose the template grants reopens part of an ADCS attack path. *Client Authentication*
 and *Smartcard Logon* make the certificate one that authenticates; *Any Purpose*
 makes it usable for anything, enrollment agent included (ESC1, ESC2 — see
-[Certificate model](../security/certificate-model.md#esc1--user-supplied-subject-or-san-with-client-authentication)).
+[Certificate model](../security/certificate-model.md#esc1--enrollee-supplied-subject-for-client-authentication)).
 Hortval keeps the subject to the validated DNS names and refuses UPN and e-mail
 SANs, which closes the direct way of impersonating a user; a client-authentication
 certificate on a DNS name can still authenticate wherever certificates are mapped

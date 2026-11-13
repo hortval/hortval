@@ -40,8 +40,8 @@ product, and your security team owns the final policy.
 | Activity | When | Connector | Why an EDR may flag it |
 |---|---|---|---|
 | Binds `0.0.0.0:443` (or configured port) | Boot | both | A non-IIS process binding `:443` on a Windows server is unusual |
-| Writes to the SQLite database file in `<workdir>` | Continuous | both | Large write rate to an opaque file format |
-| Appends to `<workdir>/audit.log` | Every protocol event | both | Log file growth is usually benign |
+| Writes to the SQLite database, in `database.dir` (default `%WORKDIR%/db.sqlite`) | Continuous | both | Large write rate to an opaque file format |
+| Appends to the audit trail segments, in `audit.dir` (default `%CONFIGDIR%/audit`) | Every protocol event | both | Log file growth is usually benign |
 | Enrolls in-process via the Windows certificate API | Every order finalize / status poll | native (default) | No child process; indistinguishable from a normal enrollment client |
 | **Spawns `certutil.exe`** — see below | each server start (unless [`service.adcs-preflight`](../configuration/service.md#adcs-preflight-when-certutil-may-run) is `on-demand` or `never`), `hortval adcs check`, `hortval init`, and `hortval install` | **both** | New parent → `certutil.exe` chains. `certutil` is one of the most-watched Windows binaries |
 | Spawns `certreq.exe -submit`, `-retrieve`, `-config` | Every order finalize, every status poll | `adcs-cli` only | New parent → `certreq.exe` chains are uncommon outside auto-enrollment, EDRs often score them |
@@ -109,17 +109,19 @@ with your actual install path.
   - `<workdir>\adcs\` — **`adcs-cli` connector only:** transient CSR /
     certificate scratch space (high file-creation rate). The native connector
     writes no such files.
-  - `<workdir>\db.sqlite`, `<workdir>\db.sqlite-wal`, `<workdir>\db.sqlite-shm`
-    — SQLite database files (frequent writes).
-  - `<workdir>\audit.log` — append-only audit log.
+  - `<workdir>\db.sqlite\` — the SQLite database directory, `database.dir`
+    (frequent writes).
   - `<workdir>\server-certificate-cache\` — TLS certificate bundles for the
     ACME endpoint.
+- `audit.dir` — the audit trail, append-only segments. By default
+  `%CONFIGDIR%\audit`, outside the work directory.
+- `logs.dir`, when the log goes to a file — by default `%CONFIGDIR%\logs`.
 
 ### Network exclusions
 
 If your EDR has an outbound-connection monitor, allow:
 - The ACME listening port (default `:443` or whatever you configured under
-  `server.port`).
+  `server.listen`).
 - Traffic to the ADCS CA host (typically port `135` for RPC + dynamic high
   ports for the actual call — the same RPC/DCOM ports any Windows enrollment
   client uses, whether native or `certreq`).

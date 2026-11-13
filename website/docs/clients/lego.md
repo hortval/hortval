@@ -15,7 +15,7 @@ lego 5.0 introduced a CLI breaking change: every flag (`--server`, `--email`, `-
 
 - **Key type**: lego generates **ECDSA P-256** keys by default for both the ACME account and the certificate. Against an RSA template the policy refuses that key (`badCSR :: signature algorithm "ECDSA-SHA256" not allowed by policy`): pass `--key-type rsa3072` (or `rsa4096`). `rsa2048` is refused under the default `min-rsa-bits: 3072` policy: `badCSR :: RSA key too small: 2048 bits (min 3072)`. See [FAQ → RSA-only templates](../reference/faq.md#rsa-only-templates).
 - **CSR EKU**: lego's CSR does not ask for `clientAuth`. The default issuance policy accepts it as is; there is nothing to loosen in `csr.allowed-extra-eku`.
-- **Trust store**: lego reads a single PEM file pointed at by the env var `LEGO_CA_CERTIFICATES`. Point it at your OS bundle to keep one source of truth:
+- **Trust store**: lego reads the OS trust store: with your root CA there, nothing more is needed. Otherwise point `LEGO_CA_CERTIFICATES` at a PEM file that holds it — the OS bundle keeps one source of truth:
 
 ```bash
 # Debian / Ubuntu

@@ -110,9 +110,9 @@ unless the policy lists that purpose in `csr.allowed-extra-eku`, by name
 `allowed-extra-eku` exists for a specific client that cannot work without
 another purpose. Each one widens what the certificate can be used for:
 *Client Authentication* and *Smartcard Logon* make it a certificate that
-authenticates to Active Directory — the [ESC1](#esc1--user-supplied-subject-or-san-with-client-authentication)
+authenticates to Active Directory — the [ESC1](#esc1--enrollee-supplied-subject-for-client-authentication)
 family — and *Any Purpose* makes it usable for anything, including as an
-enrollment agent — [ESC2](#esc2--any-purpose-eku-abuse). Add one only for the
+enrollment agent — [ESC2](#esc2--any-purpose-certificate-template). Add one only for the
 client that needs it, on a policy restricted to that client's names, and with a
 template that grants the same purpose and no more.
 :::
@@ -146,9 +146,12 @@ Hortval enforces a single safe issuance model.
 
 ## ADCS ESC Attack Mitigations
 
-The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC1–ESC13).
+The ESC numbers follow the nomenclature of the original research (SpecterOps
+*Certified Pre-Owned* and its follow-ups, as catalogued by Certipy). Each entry
+says what Hortval enforces and what remains yours to configure on the CA and the
+template.
 
-### ESC1 — User-Supplied Subject or SAN with Client Authentication
+### ESC1 — Enrollee-Supplied Subject for Client Authentication
 
 **Attack**: Requester controls Subject or SAN (e.g. UPN) and obtains a certificate usable for AD authentication.
 
@@ -156,15 +159,15 @@ The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC
 
 ---
 
-### ESC2 — Any Purpose EKU Abuse
+### ESC2 — Any Purpose Certificate Template
 
-**Attack**: A certificate with `Any Purpose` EKU is used for unintended authentication.
+**Attack**: A template whose EKU is `Any Purpose`, or that has no EKU at all, issues certificates usable for any purpose, authentication included.
 
-**Mitigations**: A request asking for `Any Purpose` is refused, unless a policy lists it in `allowed-extra-eku`. The EKU in the issued certificate comes from the template.
+**Mitigations**: A request asking for `Any Purpose` is refused, unless a policy lists it in `allowed-extra-eku`. The EKU in the issued certificate comes from the template: give it *Server Authentication* only — see [Templates that work](../configuration/adcs-templates.md).
 
 ---
 
-### ESC3 — Enrollment Agent Abuse
+### ESC3 — Enrollment Agent Certificate Template
 
 **Attack**: Enrollment Agent certificates allow requesting certificates on behalf of other users.
 
@@ -174,26 +177,26 @@ The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC
 
 ---
 
-### ESC4 / ESC5 — Dangerous CA or Template Permissions
+### ESC4 / ESC5 / ESC7 — Dangerous Permissions on Templates, PKI Objects or the CA
 
-**Attack**: An attacker modifies CA or template permissions to issue malicious certificates.
+**Attack**: An attacker who can modify a template (ESC4), a PKI object in Active Directory (ESC5) or the CA itself (ESC7) makes it issue what they want.
 
 **Mitigations**:
 - Template selection not exposed to ACME clients — enforced in code, clients cannot influence which template is used
 - Enrollment runs under the Hortval service account *(architectural)*
-- ⚠️ **Operator responsibility**: create a dedicated ADCS template for ACME issuance and grant only Enroll permission to the Hortval service account
+- ⚠️ **Operator responsibility**: create a dedicated ADCS template for ACME issuance and grant *Read* and *Enroll* on it to the group of Hortval's service accounts only. On the CA, *Issue and Manage Certificates* is needed only to propagate revocations, and it is a CA officer right: if you do not grant it, set `disable-ca-revocation: true` — see [Authorities → Revocation](../configuration/authorities.md#revocation).
 
 ---
 
-### ESC6 — UPN Injection via SAN
+### ESC6 — CA Allows SAN Specification via Request Attributes
 
-**Attack**: A certificate contains a UPN in SAN, enabling authentication abuse.
+**Attack**: With the `EDITF_ATTRIBUTESUBJECTALTNAME2` flag set on the CA, a requester adds a SAN — a UPN, for instance — through the request attributes, outside the CSR.
 
-**Mitigations**: `otherName` SAN types explicitly forbidden. DNS-only SAN enforcement.
+**Mitigations**: Hortval sends the CA its own request, with the validated DNS names in the CSR and no SAN attribute. `otherName` SAN types are refused in the CSR. ⚠️ **Operator responsibility**: leave the flag off on the CA.
 
 ---
 
-### ESC8 — NTLM Relay to ADCS
+### ESC8 — NTLM Relay to AD CS Web Enrollment
 
 **Attack**: NTLM authentication to ADCS is relayed to obtain certificates as another identity.
 
@@ -201,40 +204,62 @@ The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC
 
 ---
 
-### ESC9 / ESC10 — Weak or Legacy Certificate Mapping
+### ESC9 / ESC10 / ESC14 / ESC16 — Weak Certificate Mapping
 
-**Attack**: Certificates map to AD accounts via weak identifiers (CN, email, legacy rules).
+**Attack**: A certificate is mapped to an AD account through a weak identifier — a UPN, an e-mail, a DNS name — instead of the account's SID.
 
-**Mitigations**: No email, UPN, or URI SANs. Minimal Subject. No identity-bearing attributes.
-
----
-
-### ESC11 — Web Enrollment Abuse
-
-**Attack**: ADCS Web Enrollment interfaces abused for unauthorized issuance.
-
-**Mitigations**: Web Enrollment not used. Enrollment performed by controlled service account only.
+**Mitigations**: No email, UPN, or URI SANs. Minimal Subject. No identity-bearing attributes. A certificate issued through Hortval carries DNS names and Server Authentication only.
 
 ---
 
-### ESC12 — Long-Lived Misissued Certificates
+### ESC11 — NTLM Relay to AD CS RPC Interface
 
-**Attack**: Misissued certificates remain valid for long periods.
+**Attack**: NTLM authentication is relayed to the CA's RPC enrollment interface (ICPR) when the CA does not require encrypted requests.
+
+**Mitigations**: ACME clients never authenticate to the CA; Hortval enrolls under its own service account. ⚠️ **Operator responsibility**: set `IF_ENFORCEENCRYPTICERTREQUEST` on the CA.
+
+---
+
+### ESC12 — CA Private Key on a YubiHSM2
+
+**Attack**: A CA that stores its private key with the YubiHSM2 key storage provider lets anyone with a shell on the CA server extract the key and forge certificates.
+
+**Mitigations**: Hortval never runs on the CA server and never handles the CA's key. ⚠️ **Operator responsibility**: run Hortval on a server of its own, not on the CA.
+
+---
+
+### ESC13 — Issuance Policy Linked to a Group
+
+**Attack**: A template carries an issuance policy whose OID is linked to an AD group (`msDS-OIDToGroupLink`): authenticating with a certificate that bears it grants that group's membership.
+
+**Mitigations**: The certificate has to be one that authenticates a client. The request may ask for Server Authentication only, unless a policy allows more. ⚠️ **Operator responsibility**: the template Hortval uses carries no issuance policy linked to a group.
+
+---
+
+### ESC15 — Application Policy Injection in V1 Templates (EKUwu, CVE-2024-49019)
+
+**Attack**: On an unpatched CA, a version 1 template whose subject is supplied in the request honours Application Policies injected in the CSR.
+
+**Mitigations**: The CSR may carry the Subject Alternative Name and Extended Key Usage extensions only: an Application Policies extension is refused before the request reaches the CA. Templates built as described in [Templates that work](../configuration/adcs-templates.md) are version 4.
+
+---
+
+### ESC17 — Enrollee-Supplied Subject for Server Authentication
+
+**Attack**: A template with *Supply in the request* and Server Authentication, enrollable by ordinary accounts, lets anyone obtain a server certificate for any name — an internal server's, to impersonate it.
+
+**Mitigations**: This is the shape of the template Hortval needs. Hortval asks for a name only after the ACME client has proved it controls it, and only within the issuance policy. ⚠️ **Operator responsibility**: grant *Enroll* on that template to Hortval's service accounts only, never to *Authenticated Users* or *Domain Users*: otherwise anyone can bypass Hortval and request from the CA directly.
+
+---
+
+### Certificate Lifetime
+
+**Attack**: A misissued certificate stays valid until it expires.
 
 **Mitigations**:
 - All certificate operations are recorded in the [audit trail](../administration/audit.md), each line signed and chained to the one before *(enforced)*
 - ACME protocol supports automated renewal — clients can request new certificates before expiry *(architectural)*
 - ⚠️ **Shared responsibility**: certificate validity comes from your ADCS template — configure it with a short validity period (30–90 days recommended); Hortval honors the template's validity as-is. See [ADCS hardening & shared responsibility](./hardening.md).
-
----
-
-### ESC13 — Cross-Forest Certificate Abuse
-
-**Attack**: Certificates trusted across forests allow lateral movement.
-
-**Mitigations**: The request may ask for Server Authentication only, unless a policy allows more. No identity-bearing Subject or SAN fields.
-
----
 
 ## Lifecycle Protections
 
