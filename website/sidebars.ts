@@ -89,13 +89,32 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Security',
       items: [
-        'security/certificate-model',
-        'security/dependencies',
-        'security/verifying-binaries',
-        'security/outbound-connections',
-        'security/cra-compliance',
-        'security/gdpr',
-        'security/hardening',
+        'security/controls',
+        {
+          type: 'category',
+          label: 'Certificate issuance',
+          items: [
+            'security/certificate-model',
+            'security/hardening',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'The product you run',
+          items: [
+            'security/verifying-binaries',
+            'security/dependencies',
+            'security/outbound-connections',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Compliance',
+          items: [
+            'security/cra-compliance',
+            'security/gdpr',
+          ],
+        },
       ],
     },
     {
