@@ -147,7 +147,7 @@ not see it.
   ```
 - Add the `service:` section: the account the services run under and the three
   groups, each SID with its name in a comment — see
-  [Windows Services](./configuration/service.md). On any machine of the domain,
+  [Windows services](./configuration/service.md). On any machine of the domain,
   this prints the SID of one group; run it for each of the three:
 
   ```powershell
@@ -294,7 +294,7 @@ issuance policy "corp-server" accepts up to 50 names per order, but rate-limitin
 A configuration copied from the full example of earlier releases has exactly
 this: `max-san: 50` with `max: 30`. Raise the limit the message names, or remove
 the `rate-limiting` keys you did not mean to set: the defaults are now `300` for
-both. See [Rate Limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
+both. See [Rate limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
 
 ### Orders live 24 hours
 

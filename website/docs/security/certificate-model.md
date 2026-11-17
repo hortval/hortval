@@ -279,7 +279,7 @@ fleet. Expired authorizations and those of a failed order are not counted, and
 an identical `newOrder` receives the pending order instead of a new one: an
 account that abandons or retries orders does not lock itself out.
 
-See [Rate Limiting](../configuration/rate-limiting#pending-authorizations).
+See [Rate limiting](../configuration/rate-limiting#pending-authorizations).
 
 ### Anti-Misconfig: Failed Validation Limit
 
@@ -293,7 +293,7 @@ A misconfigured ACME client (broken DNS, port 80 closed, wrong TLS-ALPN) will ke
 
 The counter decays continuously, so a transient outage that produces a few failures clears within minutes. The check at order-creation time is non-consuming — only actual challenge failures count.
 
-See [Rate Limiting](../configuration/rate-limiting#failed-validation).
+See [Rate limiting](../configuration/rate-limiting#failed-validation).
 
 ### Anti-Runaway: Duplicate Certificate Limit
 
@@ -307,7 +307,7 @@ A misconfigured or compromised ACME client can loop on the same domain and burn 
 
 The set is canonicalised (lowercased, sorted, deduplicated, wildcards preserved). **Revoked certificates are excluded** so legitimate post-revocation reissuance is not blocked. When the limit is hit, the response is HTTP 429 with a precise `Retry-After` (the moment the oldest in-window certificate falls out of the window).
 
-See [Rate Limiting](../configuration/rate-limiting#duplicate-certificate).
+See [Rate limiting](../configuration/rate-limiting#duplicate-certificate).
 
 ### Forced Renewal via ARI
 

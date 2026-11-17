@@ -274,4 +274,4 @@ To label the environment, set it under `tags`: no `env` field is added for you.
 - Use `format: json` for structured log ingestion (Splunk, Elastic, Loki…). Leaving it empty is the right choice when the same configuration runs both in a console and as a service.
 - Use `output: file` with rotation to avoid filling disk
 - Keep global level at `info` and only set `debug` on specific services when troubleshooting
-- Route logs to your SIEM. The audit trail is separate, signed, and has its own page: [Audit Log](audit.md)
+- Route logs to your SIEM. The audit trail is separate, signed, and has its own page: [Audit log](audit.md)

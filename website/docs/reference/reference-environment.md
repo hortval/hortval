@@ -59,7 +59,7 @@ Examples that are not about this environment — issuance policies, DNS profiles
 client names — use the domain `corp.internal`, with the Hortval server at
 `https://acme.corp.internal`.
 
-What each group may do is on [Windows Services](../configuration/service.md);
+What each group may do is on [Windows services](../configuration/service.md);
 the templates are described on [Templates that work](../configuration/adcs-templates.md).
 
 ## The accounts

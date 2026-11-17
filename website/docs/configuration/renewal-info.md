@@ -63,7 +63,7 @@ For a degenerate (zero-lifetime) certificate, the window is also `[now, now]`.
 | Method | `GET` (no JWS) |
 | Path | `/acme/renewal-info/<certID>` |
 | Auth | None (public) |
-| Rate limit | Global per-IP only — see [Rate Limiting](./rate-limiting) |
+| Rate limit | Global per-IP only — see [Rate limiting](./rate-limiting) |
 | Body format | RFC 9773 §4.2: `suggestedWindow.start` and `suggestedWindow.end` as RFC 3339 timestamps |
 | Response headers | `Retry-After: <seconds>` |
 

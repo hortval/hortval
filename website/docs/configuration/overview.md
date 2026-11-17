@@ -65,7 +65,7 @@ Hortval avoids requiring explicit configuration for common cases:
 - If `workers` is omitted → 16 workers with sensible backoff settings
 - If only one DNS profile exists → policies don't need to reference it explicitly
 - If exactly one policy and one authority exist → `policy-bindings` can be omitted entirely
-- If `rate-limiting` is omitted → the defaults of [Rate Limiting](rate-limiting.md): 1200 requests/min per IP, 10 accounts/h per IP, 100 orders/h per account, 5 issuances of the same name set per 7 days, 5 failed validations per (account, hostname) per hour, 300 in-flight pending authorizations per account
+- If `rate-limiting` is omitted → the defaults of [Rate limiting](rate-limiting.md): 1200 requests/min per IP, 10 accounts/h per IP, 100 orders/h per account, 5 issuances of the same name set per 7 days, 5 failed validations per (account, hostname) per hour, 300 in-flight pending authorizations per account
 - If `renewal-info` is omitted → ARI is still active with default window (last third of cert lifetime, 48h wide, 6h `Retry-After`)
 - If `audit` is omitted → the audit trail is enabled, in `%CONFIGDIR%/audit`, as dated segments cut every 50 MB and at each start
 - If `logs` is omitted → the log goes to stderr, which is the Windows event log for the service; `logs.dir` defaults to `%CONFIGDIR%/logs`

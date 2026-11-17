@@ -115,9 +115,9 @@ possible on the server and to expose as little as possible on the network:
 
 | Control | Setting (default) | Details |
 |---|---|---|
-| Hortval runs as a Windows service under an account of its own — a gMSA is recommended. `install` grants it the right to log on as a service. Running as LocalSystem is reported. | `service.account` | [Windows Services](../configuration/service.md) |
+| Hortval runs as a Windows service under an account of its own — a gMSA is recommended. `install` grants it the right to log on as a service. Running as LocalSystem is reported. | `service.account` | [Windows services](../configuration/service.md) |
 | Each directory gets the rights its use requires: the service writes its data and cannot write its configuration. | — | [Installation](../getting-started/installation.md) |
-| Three groups, given by SID: operators run Hortval's commands, administrators also replace the binary, auditors read the evidence and nothing else. Groups as broad as *Everyone* or *Domain Users* are refused. | `service.operators`, `.admins`, `.auditors` | [Windows Services](../configuration/service.md) |
+| Three groups, given by SID: operators run Hortval's commands, administrators also replace the binary, auditors read the evidence and nothing else. Groups as broad as *Everyone* or *Domain Users* are refused. | `service.operators`, `.admins`, `.auditors` | [Windows services](../configuration/service.md) |
 | A command that hands work to the service is refused from any binary other than the installed one (exit code `72`). | — | [Start, stop, status](../administration/start-stop-status.md) |
 | Hortval never holds the CA's private key: the CA signs. | — | [Hardening](./hardening.md) |
 | The only connection outside your network is the licence check, and offline mode removes it. | `license.offline` (`false`) | [Outbound connections](./outbound-connections.md) |

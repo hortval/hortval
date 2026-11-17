@@ -22,7 +22,7 @@ Short version:
   air-gappable.
 - The one exception is a server certificate obtained from Let's Encrypt
   (`tls-certificate-manager` bundle in `mode: letsencrypt`), which talks to
-  Let's Encrypt by design — see [TLS Certificate Manager](../configuration/tls.md).
+  Let's Encrypt by design — see [TLS certificate manager](../configuration/tls.md).
 - It **never** sends your certificates, private keys, the domain names you
   issue for, your ACME accounts, your DNS configuration, or your audit log.
 

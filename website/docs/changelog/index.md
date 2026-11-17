@@ -22,7 +22,7 @@ title: Changelog
   `0`. Code `4` means the service was stopped before it ever served.
 
   The `service:` section, the account it runs as and the group you can allow to
-  start it: [Windows Services](../configuration/service.md).
+  start it: [Windows services](../configuration/service.md).
 
 - **Under the service manager, messages go to the Windows event log.** `stderr`
   and `stdout` resolve there — the SCM attaches no console, so a write to stderr
@@ -764,7 +764,7 @@ for:
   escalation vector **structurally impossible to request rather than filtered**
   — a distinction that matters on an ADCS deployment. It bounds what a client
   can ask for, not what your CA can issue; the template remains yours to
-  harden. See [Certificate Security Model](../security/certificate-model.md).
+  harden. See [Certificate security model](../security/certificate-model.md).
 - **JWS algorithm confusion has no landing point.** The verifier is selected on
   key type, each verifier re-reads the protected header and requires an exact
   algorithm with a matching curve, and there is **no HMAC verifier and no `none`

@@ -87,4 +87,4 @@ see [Templates that work](../configuration/adcs-templates.md).
 - **Restricted EKU**: Server Authentication (`1.3.6.1.5.5.7.3.1`) only, unless the issuance policy lists more in `allowed-extra-eku`
 - **No UPN/email SAN**: prevents ADCS ESC attacks
 
-See [Security Model](../security/certificate-model.md) for full details, and [Security controls](../security/controls.md) for every control Hortval enforces.
+See [Certificate security model](../security/certificate-model.md) for full details, and [Security controls](../security/controls.md) for every control Hortval enforces.

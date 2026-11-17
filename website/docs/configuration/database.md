@@ -206,4 +206,4 @@ string — use one user per installation, each with its own `DEFAULT_SCHEMA`.
 
 ## Schema Reference
 
-See [Database Schema](../administration/schema.md) for what the database holds and what in it is sensitive.
+See [Database schema](../administration/schema.md) for what the database holds and what in it is sensitive.
