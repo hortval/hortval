@@ -92,12 +92,15 @@ possible on the server and to expose as little as possible on the network:
 | Control | Setting (default) | Details |
 |---|---|---|
 | `hortval adcs check`, `hortval diag` and `hortval install` read the certificate template and compare it with the configuration: the key it signs, the right to enroll, and the usages it grants. A template that would grant more than the policy issues is reported `[!!]`, and `install` does not arm the start. | `install --trust-issued-certificate` | [ADCS → Preflight](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check) |
+| `hortval authority issue` and `hortval adcs check --issue` ask the CA for a test certificate under the service account and check it as a client's would be: they tell you whether, right now, the CA issues a certificate that Hortval delivers. | `issued-certificate.emit-test-name` | [Refused certificates and blocked authorities](../administration/authority.md#fix-the-cause-then-unlock) |
 | `hortval validate` and the server's start refuse a configuration that could not work, and say why. | — | [Configuration overview](../configuration/overview.md) |
 
 ## Detect
 
 | Control | Setting (default) | Details |
 |---|---|---|
+| Every certificate the CA returns is checked before it is delivered: the key it certifies, its names, its usages, whether it is a CA certificate, its signature, whether it authenticates as a directory account, its issuance policies and its critical extensions. A certificate that fails is never delivered, and the order fails. | `authorities[].issued-certificate` | [What the authority returns](../configuration/authorities.md#what-the-authority-returns) |
+| A certificate valid for longer than the authority allows is delivered, but reported: a warning in the log and `exceeds_max_validity` in the audit trail. | `issued-certificate.max-validity-days` (`100`) | [What the authority returns](../configuration/authorities.md#what-the-authority-returns) |
 | The audit trail records every account, order, issuance and revocation. Each line is signed and chained to the one before it, and the first is anchored on the installation identifier. | `audit.enabled` (`true`) | [Audit log](../administration/audit.md) |
 | `hortval audit verify` checks the trail, with or without the database, from the fingerprint of the signing key. It returns `0` when the trail holds and `6` when it does not. | — | [Verifying the trail](../administration/audit.md#verifying-the-trail) |
 | The audit signing key can be rotated; the old and the new key endorse each other. | — | [Audit log](../administration/audit.md) |
@@ -108,6 +111,9 @@ possible on the server and to expose as little as possible on the network:
 
 | Control | Setting (default) | Details |
 |---|---|---|
+| A certificate that fails the check is revoked at the CA, with reason *superseded*. | `authorities[].disable-ca-revocation` (`false`) | [What the authority returns](../configuration/authorities.md#what-the-authority-returns) |
+| The authority behind a refused certificate is blocked: it accepts no new orders until an operator unlocks it or a test issuance passes. `hortval authority` lists, shows and revokes the refused certificates. | — | [Refused certificates and blocked authorities](../administration/authority.md) |
+| A check can be switched off only by a key named after it, set on the authority. Each such key is reported at every start and by `hortval validate`, and every certificate it lets through is written to the audit trail. | `issued-certificate.skip-*-check` | [Switching a check off](../configuration/authorities.md#switching-a-check-off) |
 | An ACME revocation is passed on to the CA, and retried until the CA applies it. | `authorities[].disable-ca-revocation` (`false`) | [Authorities → Revocation](../configuration/authorities.md#revocation) |
 | Once a certificate is revoked, its renewal window opens at once: a client that reads ARI renews it immediately. | `renewal-info.*` | [Renewal Information](../configuration/renewal-info.md) |
 
@@ -125,8 +131,10 @@ possible on the server and to expose as little as possible on the network:
 
 ## What stays with you
 
-Hortval controls the request. What the issued certificate contains is decided by
-the ADCS template, and who else may use that template is decided by its rights:
+Hortval controls the request and refuses a certificate that carries more than
+its configuration allows. What the CA issues, though, is still decided by the
+ADCS template, and who else may use that template is decided by the rights set
+on it:
 
 - give the template *Server Authentication* only, and *Enroll* to Hortval's
   service accounts only — see [Templates that work](../configuration/adcs-templates.md);

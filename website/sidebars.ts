@@ -135,6 +135,7 @@ const sidebars: SidebarsConfig = {
           label: 'Troubleshooting',
           items: [
             'administration/diag',
+            'administration/authority',
             'administration/logging',
             'administration/antivirus-edr',
           ],

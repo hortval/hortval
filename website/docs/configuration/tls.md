@@ -65,8 +65,20 @@ bundles:
 ```
 
 Hortval watches the files for changes and reloads automatically (controlled by `file-watch-interval`).
+Each reload is written to the log, with the subject, the serial number and the
+expiry of the new certificate:
+
+```
+the server certificate was reloaded from its files … bundle=server subject="CN=hortval.lab.local,O=reload-test-B" serial=3574b9153a155ea6bc6e628fb493796f2ec5b73 not_after=2026-12-18 07:45:56 +0000 UTC
+```
+
 Replace both files: until the certificate and the key form a pair again, Hortval
-keeps serving the previous certificate.
+keeps serving the previous certificate, and says why once for each change of the
+files:
+
+```
+the server certificate files changed but cannot be used; the current certificate is kept … bundle=server err=load local cert/key for bundle "server": tls: private key does not match public key
+```
 
 This field sits at the `tls-certificate-manager` level, beside `bundles`:
 

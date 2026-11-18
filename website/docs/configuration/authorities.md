@@ -28,6 +28,7 @@ authorities:
 | `policies` | No | Remote authority policy constraints (advanced). If omitted, all local policies are candidates. |
 | `signature` | No | Key constraint this authority imposes, same fields as [`issuance-policies[].signature`](./issuance-policies.md). Use it when one policy serves several templates — see [Serving both EC and RSA clients](./adcs.md#serving-both-ec-and-rsa-clients). Cannot be combined with a `signature` on the bound policy. |
 | `disable-ca-revocation` | No (default `false`) | When `true`, keep ACME revocations local to Hortval instead of propagating them to the backing CA (CRL/OCSP). Leave unset (or `false`) to propagate. See [Revocation](#revocation). |
+| `issued-certificate` | No | What a certificate from this authority may carry. The block is set on the authority, never on a policy. See [What the authority returns](#what-the-authority-returns). |
 | `configuration` | Yes | Type-specific configuration block (see below) |
 
 ## ADCS Authority
@@ -163,6 +164,97 @@ The following CRL reason codes are accepted: `0` unspecified, `1` keyCompromise,
 cessationOfOperation, `9` privilegeWithdrawn, `10` aACompromise. The stateful
 codes `6` (certificateHold) and `8` (removeFromCRL) are rejected, because
 Hortval revocation is terminal (no hold/un-revoke lifecycle).
+
+### What the authority returns
+
+What goes into a certificate is decided by the CA's template, not by the
+request. Hortval therefore reads every certificate the CA returns before
+delivering it to the client. A certificate that fails one of the checks below is
+never delivered:
+
+- the order becomes `invalid`, and the client receives *"the certificate authority
+  returned a certificate that does not match this order — contact your Hortval
+  administrator"* (`serverInternal`);
+- the certificate is revoked at the CA with reason *superseded*, unless the
+  authority has `disable-ca-revocation: true`, in which case it is listed for
+  you to revoke;
+- the authority is **blocked**: it accepts no new orders until you unlock it.
+  Until then, a client that places an order receives `500 serverInternal`, *"no
+  certificate authority of this server can take this request; contact your
+  Hortval administrator"*.
+
+What to do next, and the commands that do it, are on
+[Refused certificates and blocked authorities](../administration/authority.md).
+
+| Check | The certificate is refused when | Key that switches it off |
+|---|---|---|
+| Key | it certifies a key other than the one in the client's request | `skip-public-key-check` |
+| Names | it lacks a name the order asked for, carries a name the order did not prove, has no DNS name, or has a Common Name that is not one of its DNS names | `skip-names-check` |
+| Usages | its Extended Key Usage is not exactly what `eku` lists (Server Authentication alone by default); it has no Extended Key Usage at all, or carries Any Purpose or Certificate Request Agent; or its Application Policies do not match its Extended Key Usage | `skip-usages-check` |
+| Certification authority | it is a CA certificate, or its key usage lets it sign certificates or revocation lists | `skip-certification-authority-check` |
+| Signature | it is not signed by the issuer the CA returned with it, or with a hash other than SHA-256, SHA-384 or SHA-512 | `skip-signature-check` |
+| Account binding | it carries the security identifier of a directory account, so it would authenticate as that account | `skip-account-binding-check` |
+| Issuance policies | it carries an issuance policy that `allowed-issuance-policies` does not list | `skip-issuance-policies-check` |
+| Extensions | it carries a critical extension Hortval does not understand and `allowed-critical-extensions` does not list, or an extension only a CA certificate may carry | `skip-extensions-check` |
+
+When the template is right and the check is wrong for your CA, tell Hortval
+what the template issues instead of switching the check off:
+
+```yaml
+authorities:
+  - name: ca1
+    type: adcs
+    configuration:
+      ca-name: "PKI\\LAB-RootCA"
+      certificate-template: "ACME-Template-Server"
+    issued-certificate:
+      allowed-issuance-policies:
+        - "1.2.3.4.1455.67.89.5"
+      max-validity-days: 90
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `eku` | Server Authentication only | The exact Extended Key Usage the certificates carry: `serverAuth`, `clientAuth`, `codeSigning`, `emailProtection`, `timeStamping`, `ocspSigning`, or a dotted OID. |
+| `allowed-issuance-policies` | none | Issuance policy OIDs a certificate may carry in Certificate Policies. List one only when no directory group is linked to it: a linked policy gives whoever authenticates with the certificate the rights of that group (ESC13). |
+| `allowed-critical-extensions` | none | OIDs of critical extensions your CA adds on purpose and Hortval does not understand. |
+| `max-validity-days` | `100` | A certificate valid for longer is still **delivered**, with a warning in the log and `exceeds_max_validity: true` in its `certificate.issue` audit line. A value of `0` or less is refused. |
+| `emit-test-name` | `hortval-emit-test.<host of server.url>` | The name certified by the test certificate of `hortval authority issue` and `hortval adcs check --issue`. |
+
+#### Switching a check off
+
+:::danger Each key below delivers certificates the check would refuse
+The `skip-*` keys are a workaround for a defect in a check, not a setting. With
+one of them in place, a certificate that fails that check reaches the client,
+and so does what the check protects against. Remove the key as soon as the
+defect is fixed.
+:::
+
+| Key | What a client can then receive |
+|---|---|
+| `skip-public-key-check` | A certificate for a key it does not hold — or for a key someone else holds. |
+| `skip-names-check` | A certificate for names it never proved, or without the names it proved. |
+| `skip-usages-check` | A certificate valid for client authentication, code signing, or every usage — one that can log on to the domain as the name it carries (ESC1, ESC2, ESC3, ESC15). |
+| `skip-certification-authority-check` | A CA certificate: one that signs certificates every machine trusting your root accepts. |
+| `skip-signature-check` | A certificate your clients cannot chain to the CA, or signed with a weak hash. |
+| `skip-account-binding-check` | A certificate that authenticates as a directory account. |
+| `skip-issuance-policies-check` | A certificate that gives the directory group linked to its issuance policy (ESC13). |
+| `skip-extensions-check` | A certificate with extensions its relying parties will refuse, or that only a CA certificate may carry. |
+| `skip-all-checks` | All of the above. |
+
+Hortval reports an active key in three places:
+
+- for each key, `hortval validate`, `install` and the server at start-up print:
+  *"SECURITY: authority "ca1": issued-certificate skip-usages-check turns
+  checks of the issued certificate off. Certificates the authority returns are
+  delivered without them; each one they would have refused is logged and
+  audited. Remove the key once the defect it works around is fixed"*;
+- `hortval adcs check` marks what the key lets through as `[SKIPPED]`;
+- every certificate the check would have refused is written to the audit trail
+  as `certificate.check_skipped`, with the check and the reason.
+
+A key also lifts any block that the same check put on the authority;
+`hortval authority unlock` is not needed.
 
 ## Fake PKI Authority (Testing)
 

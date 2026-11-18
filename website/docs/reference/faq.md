@@ -70,6 +70,18 @@ to confirm the template is published and see its key requirement before you
 start the server.
 :::
 
+## A client's order fails with "does not match this order — contact your Hortval administrator" {#refused-certificate}
+
+The CA returned a certificate that Hortval does not deliver, usually because the
+template issues more than the authority allows. The certificate is revoked at
+the CA, and the authority is blocked until you unlock it, so the next orders
+fail too, with *"no certificate authority of this server can take this
+request"*.
+
+`hortval authority list` names the check that failed. Each check, its usual
+cause and its fix, in the template or in the configuration, are on
+[Refused certificates and blocked authorities](../administration/authority.md#fix-the-cause-then-unlock).
+
 ## Windows refuses to run the binary on my server, and there is no way to continue {#smartscreen-no-bypass}
 
 Symptom: you download `hortval-vX.Y.Z-windows-amd64.exe`, double-click it, and
