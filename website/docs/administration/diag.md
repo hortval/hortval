@@ -1,5 +1,7 @@
 ---
-title: diag
+title: "hortval diag: Checking What Each Account Can Do"
+sidebar_label: "diag"
+description: "hortval diag checks what each account can do by doing it, from reading the directories to reaching the CA and its template. It requests no certificate."
 ---
 
 # `hortval diag`

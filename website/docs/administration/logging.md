@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Logging
+title: "Configuring Log Level, Format, Destination and Rotation"
+sidebar_label: "Logging"
+description: "The logs section sets the level, format, destination and rotation of Hortval's structured log, plus per-service levels. Startup lines never reach the log file."
 ---
 
 # Logging

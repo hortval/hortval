@@ -1,6 +1,8 @@
 ---
 sidebar_position: 14
-title: Windows services
+title: "Windows Service Account, Names and Operator Groups"
+sidebar_label: "Windows services"
+description: "The service section tells the installer which account the two Windows services run under, their names, and which groups may start, administer or audit them."
 ---
 
 # Windows services

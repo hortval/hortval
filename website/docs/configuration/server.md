@@ -1,6 +1,8 @@
 ---
 sidebar_position: 7
-title: Server
+title: "Configuring the ACME Endpoint's Address and Public URL"
+sidebar_label: "Server"
+description: "The server section sets the address Hortval listens on, the public URLs ACME clients use, and the HTTP timeouts and request size limit."
 ---
 
 # Server

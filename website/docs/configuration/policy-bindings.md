@@ -1,6 +1,8 @@
 ---
 sidebar_position: 5
-title: Policy bindings
+title: "Binding Issuance Policies to ADCS Authorities"
+sidebar_label: "Policy bindings"
+description: "Policy bindings connect issuance policies to authorities and set the strategy, first available or round robin, used when several authorities serve one policy."
 ---
 
 # Policy bindings

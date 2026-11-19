@@ -1,5 +1,7 @@
 ---
-title: Reference environment
+title: "Reference Environment Used in the Examples"
+sidebar_label: "Reference environment"
+description: "The Active Directory lab that every example on this site comes from: its machines, names, accounts and configuration. Replace them with your own."
 ---
 
 # Reference environment

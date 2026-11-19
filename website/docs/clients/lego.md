@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: lego
+title: "Issuing Microsoft ADCS Certificates with lego"
+sidebar_label: "lego"
+description: "Use lego 5 with Hortval to issue, renew and revoke certificates from Microsoft ADCS over HTTP-01, TLS-ALPN-01 or DNS-01, with a systemd timer for renewals."
 ---
 
 # lego

@@ -1,6 +1,8 @@
 ---
 sidebar_position: 8
-title: Antivirus & EDR
+title: "Antivirus and EDR Exclusions for the ACME Server"
+sidebar_label: "Antivirus & EDR"
+description: "What Hortval does on a Windows host, the antivirus and EDR exclusions to set, and what to check when an EDR or Application Control blocks the binary."
 ---
 
 # Antivirus &amp; EDR

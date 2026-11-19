@@ -1,6 +1,8 @@
 ---
 sidebar_position: 9
-title: Cold-start
+title: "Cold-Start: Running Before a License Is Installed"
+sidebar_label: "Cold-start"
+description: "A cold-start window lets Hortval run for one week before a license is installed. Open it, inspect it, change its plan, extend it, and leave it."
 ---
 
 # Cold-start

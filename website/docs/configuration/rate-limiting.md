@@ -1,6 +1,8 @@
 ---
 sidebar_position: 12
-title: Rate limiting
+title: "Rate Limits on the ACME Endpoint and Their Defaults"
+sidebar_label: "Rate limiting"
+description: "Hortval rate-limits its ACME endpoint per IP and per account, and caps duplicate certificates and failed validations. See each default and how to tune it."
 ---
 
 # Rate limiting

@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: How it works
+title: "How an ACME Order Becomes an ADCS Certificate"
+sidebar_label: "How it works"
+description: "Follow an ACME order through Hortval: the client registers, proves control of each name and submits a CSR, then your ADCS CA issues the certificate."
 ---
 
 # How it works

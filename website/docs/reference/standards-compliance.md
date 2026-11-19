@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Standards & RFC support
+title: "ACME Protocol Standards and RFC Compliance"
+sidebar_label: "Standards & RFC support"
+description: "Which parts of RFC 8555 (ACME), RFC 9773 (ARI) and RFC 5280 (X.509) Hortval supports, which are partial and which are planned, for audits and client choice."
 ---
 
 # Standards & RFC support

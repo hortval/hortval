@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Licensing an installation
+title: "Activating a License Online or from a .lic File"
+sidebar_label: "Licensing an installation"
+description: "Activate a Hortval license online with hortval license register or offline from a .lic file, then check its status and renew or replace it later."
 ---
 
 # Licensing an installation

@@ -1,5 +1,7 @@
 ---
-title: Security controls
+title: "Every Security Control Between ACME Clients and the CA"
+sidebar_label: "Security controls"
+description: "Every control Hortval applies between ACME clients and your ADCS CA, grouped as prevent, detect, correct and harden, and what stays your responsibility."
 ---
 
 # Security controls

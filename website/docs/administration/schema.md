@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Database schema
+title: "Database Schema: What It Holds and What Is Sensitive"
+sidebar_label: "Database schema"
+description: "What the Hortval database holds, how its schema versions work, and which of its contents are sensitive. Change its tables only through Hortval."
 ---
 
 # Database schema

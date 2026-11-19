@@ -1,9 +1,9 @@
 ---
 sidebar_position: 1
 slug: /
-title: What is Hortval? (formerly Certeasy)
+title: "On-Premises ACME Server for Microsoft ADCS"
 sidebar_label: What is Hortval?
-description: Hortval — formerly Certeasy — is an on-premise ACME server that automates TLS certificate issuance from your internal Microsoft ADCS PKI, without exposing it and without leaving your network.
+description: "Hortval (formerly Certeasy) is an on-premises ACME server that lets standard ACME clients obtain and renew TLS certificates from your Microsoft ADCS CA."
 ---
 
 # What is Hortval (Certeasy)?

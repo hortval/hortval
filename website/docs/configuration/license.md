@@ -1,6 +1,8 @@
 ---
 sidebar_position: 10
-title: License settings
+title: "License Settings for Online Checks and Offline Mode"
+sidebar_label: "License settings"
+description: "The license section sets how Hortval checks and renews its license online, through a proxy if needed, or runs it offline for air-gapped networks."
 ---
 
 # License settings

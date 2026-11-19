@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Public roadmap
+title: "Public Roadmap of Features by Version and Plan"
+sidebar_label: "Public roadmap"
+description: "The features Hortval has shipped and plans to ship, version by version, the plan that unlocks each one, and the RFC and compliance gaps still open."
 ---
 
 # Public roadmap

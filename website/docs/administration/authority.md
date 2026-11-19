@@ -1,5 +1,7 @@
 ---
-title: Refused certificates and blocked authorities
+title: "Refused Certificates and Blocked ADCS Authorities"
+sidebar_label: "Refused certificates and blocked authorities"
+description: "When your CA returns a certificate that fails Hortval's checks, it is revoked and its authority blocked. Find the cause, fix it, then unlock the authority."
 ---
 
 # Refused certificates and blocked authorities

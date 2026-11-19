@@ -1,5 +1,7 @@
 ---
-title: Start, stop, status
+title: "Starting, Stopping and Checking the Windows Service"
+sidebar_label: "Start, stop, status"
+description: "hortval start, stop and status run a Windows installation day to day. They act on the service that serves ACME and read the installed configuration without -f."
 ---
 
 # Start, stop, status

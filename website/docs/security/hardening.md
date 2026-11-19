@@ -1,6 +1,8 @@
 ---
 sidebar_position: 99
-title: ADCS hardening & shared responsibility
+title: "ADCS Hardening for ACME: Shared Responsibility"
+sidebar_label: "ADCS hardening & shared responsibility"
+description: "Hortval does not replace AD CS hardening. See which risks it covers and which stay with your CA and templates: validity, EKUs (ESC3), enrollment rights (ESC4/5)."
 ---
 
 # ADCS hardening & shared responsibility

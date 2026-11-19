@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Changelog
+title: "Changelog of Every Release Since Certeasy 0.9.0"
+sidebar_label: "Changelog"
+description: "Every Hortval release, and the Certeasy releases before it: what each one adds, fixes and breaks, and what to do when you upgrade."
 ---
 
 # Changelog

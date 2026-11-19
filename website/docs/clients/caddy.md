@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Caddy
+title: "Issuing Microsoft ADCS Certificates with Caddy"
+sidebar_label: "Caddy"
+description: "Point a Caddy site at Hortval: Caddy obtains and renews its certificate from your Microsoft ADCS CA, with no separate ACME client and no renewal job."
 ---
 
 # Caddy

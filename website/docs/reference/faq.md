@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: FAQ
+title: "Microsoft ADCS and ACME: Frequently Asked Questions"
+sidebar_label: "FAQ"
+description: "How to run Hortval with an RSA-only ADCS template, what an order refused with \"does not match this order\" means, and why SmartScreen blocks the binary."
 ---
 
 # Frequently asked questions

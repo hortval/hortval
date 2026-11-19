@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: DNS validation profiles
+title: "DNS Validation Profiles for ACME Challenges"
+sidebar_label: "DNS validation profiles"
+description: "DNS validation profiles set how Hortval validates ACME challenges: which DNS zones are in scope, which resolver to use, and which resolved IP addresses are accepted."
 ---
 
 # DNS validation profiles

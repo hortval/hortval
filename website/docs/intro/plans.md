@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Plans & pricing
+title: "Plans and Pricing: Free, Starter, Pro and Enterprise"
+sidebar_label: "Plans & pricing"
+description: "Hortval has four plans: Free, Starter, Pro and Enterprise. See what each costs per year and how many managed servers, ADCS authorities and databases it allows."
 ---
 
 # Plans & pricing

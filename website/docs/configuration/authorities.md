@@ -1,6 +1,8 @@
 ---
 sidebar_position: 6
-title: Authorities
+title: "Configuring ADCS Certificate Authorities"
+sidebar_label: "Authorities"
+description: "Declare the ADCS authorities Hortval sends requests to, pick the native or certreq.exe connector, control CA-side revocation and check what the CA returns."
 ---
 
 # Authorities

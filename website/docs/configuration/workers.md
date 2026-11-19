@@ -1,6 +1,8 @@
 ---
 sidebar_position: 11
-title: Workers
+title: "Workers: Sizing and Tuning the Background Job Engine"
+sidebar_label: "Workers"
+description: "The workers section sizes the job engine that validates challenges and issues certificates in the background, and sets its leases, polling and shutdown."
 ---
 
 # Workers

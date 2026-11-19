@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Upgrading
+title: "Upgrading from an Earlier 0.9.x Release to 0.9.6"
+sidebar_label: "Upgrading"
+description: "Every configuration change from v0.9.1 to v0.9.6 that needs an edit to config.yml, the behaviour changes that do not stop startup, and how to go back."
 ---
 
 # Upgrading from an earlier 0.9.x

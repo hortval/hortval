@@ -1,6 +1,8 @@
 ---
 sidebar_position: 8
-title: TLS certificate manager
+title: "Configuring the ACME Endpoint's Own TLS Certificate"
+sidebar_label: "TLS certificate manager"
+description: "Hortval's own HTTPS certificate can be read from static files, issued and renewed by one of your authorities, or obtained from Let's Encrypt (beta)."
 ---
 
 # TLS certificate manager

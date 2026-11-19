@@ -1,6 +1,8 @@
 ---
 sidebar_position: 9
-title: ACME settings
+title: "ACME Challenge Validation Timeouts and Limits"
+sidebar_label: "ACME settings"
+description: "The acme section sets how long a challenge validation may spend on each DNS query and probe, and how many CNAME links, redirects and addresses it may follow."
 ---
 
 # ACME settings

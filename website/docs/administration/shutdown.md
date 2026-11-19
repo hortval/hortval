@@ -1,6 +1,8 @@
 ---
 sidebar_position: 5
-title: Graceful shutdown
+title: "Graceful Shutdown, Drain Timeouts and Exit Codes"
+sidebar_label: "Graceful shutdown"
+description: "Hortval drains in-flight requests and jobs on SIGTERM, Ctrl+C or a Windows service stop, within two timeouts, and reports why it stopped through its exit code."
 ---
 
 # Graceful shutdown

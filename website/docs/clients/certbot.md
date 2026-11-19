@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: certbot
+title: "Issuing Microsoft ADCS Certificates with certbot"
+sidebar_label: "certbot"
+description: "Use certbot to get and renew certificates from Microsoft ADCS through Hortval: trust your internal CA, pass HTTP-01 or DNS-01 challenges, renew and revoke."
 ---
 
 # certbot

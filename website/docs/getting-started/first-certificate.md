@@ -1,6 +1,8 @@
 ---
 sidebar_position: 5
-title: First certificate
+title: "Issue Your First Certificate from ADCS with certbot"
+sidebar_label: "First certificate"
+description: "Prove a Hortval installation works end to end: issue one certificate from your ADCS CA with certbot and HTTP-01, read the result and fix the common failures."
 ---
 
 # First certificate

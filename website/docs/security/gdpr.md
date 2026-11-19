@@ -1,6 +1,8 @@
 ---
 sidebar_position: 6
-title: Personal data & GDPR
+title: "Personal Data Processed and Where It Is Stored (GDPR)"
+sidebar_label: "Personal data & GDPR"
+description: "Which personal data Hortval processes, where it is stored and what leaves your network: source material for a GDPR Article 30 record. Not legal advice."
 ---
 
 # Personal data & GDPR

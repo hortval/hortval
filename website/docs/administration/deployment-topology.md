@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Deployment topology
+title: "Single-Instance and Cold Active/Passive Deployments"
+sidebar_label: "Deployment topology"
+description: "Hortval runs as a single instance, or as cold active/passive with a manual switchover. Active/active is not supported. See what each topology requires."
 ---
 
 # Deployment topology

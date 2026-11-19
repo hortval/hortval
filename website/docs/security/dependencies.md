@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Dependencies & SBOM
+title: "Dependencies, SBOM and Third-Party Licences"
+sidebar_label: "Dependencies & SBOM"
+description: "The third-party Go modules inside the Hortval binaries, their licences, how a dependency upgrade is reviewed, and the CycloneDX SBOM of each release."
 ---
 
 # Dependencies & SBOM

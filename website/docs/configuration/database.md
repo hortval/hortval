@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Database
+title: "Database Settings for SQLite, PostgreSQL and SQL Server"
+sidebar_label: "Database"
+description: "Hortval stores its ACME state in SQLite by default, or in PostgreSQL or SQL Server. See the driver, DSN and connection settings for each."
 ---
 
 # Database

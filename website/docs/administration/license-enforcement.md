@@ -1,6 +1,8 @@
 ---
 sidebar_position: 7
-title: License enforcement
+title: "How License Limits Are Enforced at Boot and Runtime"
+sidebar_label: "License enforcement"
+description: "Hortval checks its plan limits at boot and on each new order. See what is counted, how to acknowledge a degraded state, and what the boot banner says."
 ---
 
 # License enforcement

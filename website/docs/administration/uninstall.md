@@ -1,5 +1,7 @@
 ---
-title: Uninstall
+title: "hortval uninstall and What Each Flag Removes"
+sidebar_label: "Uninstall"
+description: "hortval uninstall removes the two Windows services. Its flags also remove the data, the logs, the binary and the right to log on as a service."
 ---
 
 # `hortval uninstall`

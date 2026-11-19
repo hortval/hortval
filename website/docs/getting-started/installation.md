@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Installation
+title: "Installing the ACME Server as a Windows Service"
+sidebar_label: "Installation"
+description: "Install Hortval as a Windows service with hortval install. This page covers the requirements, the service account's rights, the licence and the first start."
 ---
 
 # Installation

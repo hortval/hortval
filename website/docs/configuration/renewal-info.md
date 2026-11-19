@@ -1,6 +1,8 @@
 ---
 sidebar_position: 13
-title: Renewal information (ARI)
+title: "ACME Renewal Information (ARI, RFC 9773)"
+sidebar_label: "Renewal information (ARI)"
+description: "Hortval serves ACME Renewal Information (RFC 9773), so clients that support ARI renew in the window it suggests. See how the window is computed and configured."
 ---
 
 # ACME renewal information (RFC 9773)

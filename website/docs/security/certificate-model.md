@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Certificate security model
+title: "Certificate Security Model and ADCS ESC Mitigations"
+sidebar_label: "Certificate security model"
+description: "The Subject, SAN, extension and CSR rules Hortval enforces on every request, why they are not configurable, and how they mitigate ADCS ESC attacks."
 ---
 
 # Certificate security model

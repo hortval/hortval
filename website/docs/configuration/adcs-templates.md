@@ -1,5 +1,7 @@
 ---
-title: Templates that work
+title: "ADCS Certificate Templates for ACME Clients"
+sidebar_label: "Templates that work"
+description: "Build an ADCS template that issues for ACME clients. Three setups, ECDSA P-256, RSA 3072 or both, come with their Hortval configuration and client options."
 ---
 
 # Templates that work

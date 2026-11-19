@@ -140,10 +140,10 @@ const config: Config = {
         // Both marks, light-ink versions, straight on the indigo background.
         '<span style="display:inline-flex;align-items:center;gap:.55rem;' +
         'vertical-align:-0.5rem;margin-right:.8rem">' +
-        '<img src="/img/certeasy-mark-white.png" alt="" aria-hidden="true" ' +
+        '<img src="/img/certeasy-mark-white.png" alt="Certeasy logo" aria-hidden="true" ' +
         'style="height:1.5rem;width:auto;display:block;opacity:.75"/>' +
         '<span style="opacity:.6;font-size:1.1rem;line-height:1">&rarr;</span>' +
-        '<img src="/img/logo-white.png" alt="" aria-hidden="true" ' +
+        '<img src="/img/logo-white.png" alt="Hortval logo" aria-hidden="true" ' +
         'style="height:1.5rem;width:auto;display:block"/>' +
         '</span>' +
         '<span style="display:inline-block;font-size:1.35rem;line-height:1.5;font-weight:600">' +

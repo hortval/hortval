@@ -1,6 +1,8 @@
 ---
 sidebar_position: 5
-title: EU Cyber Resilience Act
+title: "EU Cyber Resilience Act (CRA) Readiness"
+sidebar_label: "EU Cyber Resilience Act"
+description: "Where Hortval stands against the EU Cyber Resilience Act (Regulation 2024/2847): what is in place, what is in progress, and what is due by December 2027."
 ---
 
 # EU Cyber Resilience Act (CRA)

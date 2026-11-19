@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Backup & restore
+title: "Backing Up and Restoring the ACME Server Database"
+sidebar_label: "Backup & restore"
+description: "hortval backup create snapshots the SQLite database while the server runs; backup verify checks the copy. See what else to back up and how to restore."
 ---
 
 # Backup &amp; restore

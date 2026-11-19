@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Full configuration example
+title: "Full Configuration Example with Every Option"
+sidebar_label: "Full configuration example"
+description: "A complete Hortval configuration file with every section, each optional field at its default or a representative value. The file passes hortval validate."
 ---
 
 # Full configuration example

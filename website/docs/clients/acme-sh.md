@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: acme.sh
+title: "Issuing Microsoft ADCS Certificates with acme.sh"
+sidebar_label: "acme.sh"
+description: "Use acme.sh with Hortval to issue and renew certificates from Microsoft ADCS over HTTP-01, TLS-ALPN-01 or DNS-01, with the serverAuth option its CSR needs."
 ---
 
 # acme.sh

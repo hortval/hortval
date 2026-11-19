@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Outbound connections & licensing
+title: "Outbound Connections, Licensing and Offline Mode"
+sidebar_label: "Outbound connections & licensing"
+description: "The only connection Hortval makes outside your network goes to its licensing service. See why, what is exchanged, and how offline mode turns it off."
 ---
 
 # Outbound connections & licensing

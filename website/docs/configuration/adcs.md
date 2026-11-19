@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: ADCS configuration
+title: "ADCS CA Permissions, Key Types and Preflight Check"
+sidebar_label: "ADCS configuration"
+description: "The rights Hortval's service account needs on the ADCS CA to enroll and to revoke, how to serve EC and RSA clients, and how hortval adcs check tests a setup."
 ---
 
 # ADCS configuration

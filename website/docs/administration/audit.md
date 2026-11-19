@@ -1,6 +1,8 @@
 ---
 sidebar_position: 6
-title: Audit log
+title: "Tamper-Evident Audit Trail and How to Verify It"
+sidebar_label: "Audit log"
+description: "Hortval signs every audit line and chains it to the one before. See what is logged, the line format, the signing key, and how hortval audit verify checks it."
 ---
 
 # Audit log

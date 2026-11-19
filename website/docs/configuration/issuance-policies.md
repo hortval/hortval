@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Issuance policies
+title: "Issuance Policies: Allowed DNS Names, Keys and EKUs"
+sidebar_label: "Issuance policies"
+description: "An issuance policy tells Hortval which DNS names a client may request, which keys and signatures it may use, and which extended key usages its CSR may carry."
 ---
 
 # Issuance policies

@@ -1,6 +1,8 @@
 ---
 sidebar_position: 4
-title: Minimal configuration
+title: "Minimal YAML Configuration for the ACME Server"
+sidebar_label: "Minimal configuration"
+description: "Start from the smallest valid Hortval configuration. See where Hortval looks for the file, what each section does, and what to check before the first start."
 ---
 
 # Minimal configuration

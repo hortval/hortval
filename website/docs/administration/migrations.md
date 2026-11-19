@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Migrations
+title: "Database Migrations and the hortval migrate Command"
+sidebar_label: "Migrations"
+description: "Hortval carries its schema in the binary. A restart applies only additive migrations; the rest waits for hortval migrate, or a SQL script for your DBA."
 ---
 
 # Migrations

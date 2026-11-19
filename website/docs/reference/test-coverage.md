@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Test coverage
+title: "Test Coverage and the Suites Every Release Must Pass"
+sidebar_label: "Test coverage"
+description: "The automated test suites every Hortval release must pass, what each one verifies, against which databases, and how the numbers are counted."
 ---
 
 # Test coverage

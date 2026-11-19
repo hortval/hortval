@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Overview
+title: "Overview of the Configuration File and Its Defaults"
+sidebar_label: "Overview"
+description: "Hortval reads one strict YAML file. See its top-level sections, how a request flows from policy to authority, the implicit defaults, and the workdir."
 ---
 
 # Configuration overview

@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Verifying release binaries
+title: "Verifying Release Binaries: Authenticode and SHA-256"
+sidebar_label: "Verifying release binaries"
+description: "Before running a Hortval download, check its Authenticode signature and publisher on Windows and its SHA256SUMS line, then clear the SmartScreen prompt."
 ---
 
 # Verifying release binaries

@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Quick start with the wizard
+title: "ACME Server Quick Start and Setup Wizard"
+sidebar_label: "Quick start with the wizard"
+description: "Run hortval install with no configuration file on a domain-joined Windows server, answer the wizard's questions, and start the server it installs."
 ---
 
 # Quick start with the wizard
