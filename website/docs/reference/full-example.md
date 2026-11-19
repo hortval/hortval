@@ -49,7 +49,7 @@ server:
   read-timeout: 10s
   write-timeout: 30s
   idle-timeout: 60s
-  max-body-bytes: 1048576            # 1 MB
+  max-body-bytes: 1048576            # 1 MiB; at least 524288
   shutdown-timeout: 30s
   remote-ip-header: "X-Forwarded-For"  # Only used when trusted-proxies is set
   trusted-proxies:

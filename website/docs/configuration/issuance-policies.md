@@ -133,11 +133,15 @@ issuance-policies:
         # - emailProtection
         # - timeStamping
         # - ocspSigning
-        # - anyPurpose
         # - "1.3.6.1.4.1.311.10.3.4"   # raw OID also accepted
 ```
 
-`serverAuth` is implicit and does not need to be listed.
+`serverAuth` is implicit and does not need to be listed. Any Purpose and
+Certificate Request Agent cannot be listed; `hortval validate` refuses them:
+
+```
+issuance policy "default": csr.allowed-extra-eku: "anyPurpose" is Any Purpose (2.5.29.37.0), which stands for every usage and would cancel this list: name the usages you mean instead
+```
 
 :::warning Security
 Adding entries to `allowed-extra-eku` lets ACME clients **request** certificates

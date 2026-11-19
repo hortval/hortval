@@ -101,18 +101,18 @@ No setting changes this.
 
 **EKU values.** Inside the Extended Key Usage extension, only Server
 Authentication is accepted by default. A CSR asking for any other purpose —
-Client Authentication, Any Purpose, Smartcard Logon, IP Security… — is refused,
-unless the policy lists that purpose in `csr.allowed-extra-eku`, by name
-(`clientAuth`, `anyPurpose`…) or by OID. See
-[Issuance policies](../configuration/issuance-policies.md).
+Client Authentication, Smartcard Logon, IP Security… — is refused, unless the
+policy lists that purpose in `csr.allowed-extra-eku`, by name (`clientAuth`…) or
+by OID. See [Issuance policies](../configuration/issuance-policies.md).
+Any Purpose and Certificate Request Agent cannot be listed: `hortval validate`
+refuses a configuration that lists them.
 
 :::danger Every extra EKU reopens an ADCS attack path
 `allowed-extra-eku` exists for a specific client that cannot work without
 another purpose. Each one widens what the certificate can be used for:
 *Client Authentication* and *Smartcard Logon* make it a certificate that
 authenticates to Active Directory — the [ESC1](#esc1--enrollee-supplied-subject-for-client-authentication)
-family — and *Any Purpose* makes it usable for anything, including as an
-enrollment agent — [ESC2](#esc2--any-purpose-certificate-template). Add one only for the
+family. Add one only for the
 client that needs it, on a policy restricted to that client's names, and with a
 template that grants the same purpose and no more.
 :::
@@ -155,7 +155,7 @@ template.
 
 **Attack**: Requester controls Subject or SAN (e.g. UPN) and obtains a certificate usable for AD authentication.
 
-**Mitigations**: No user-supplied Subject identity. No `otherName`/UPN in SAN. The request may ask for Server Authentication only, unless a policy allows more.
+**Mitigations**: No user-supplied Subject identity. No `otherName`/UPN in SAN. The request may ask for Server Authentication only, unless a policy allows more. The certificate the CA returns is delivered only if its usages are exactly those the authority issues (Server Authentication alone by default); see [What the authority returns](../configuration/authorities.md#what-the-authority-returns). `hortval adcs check` reports as `[!!]` any template that grants more.
 
 ---
 
@@ -163,7 +163,7 @@ template.
 
 **Attack**: A template whose EKU is `Any Purpose`, or that has no EKU at all, issues certificates usable for any purpose, authentication included.
 
-**Mitigations**: A request asking for `Any Purpose` is refused, unless a policy lists it in `allowed-extra-eku`. The EKU in the issued certificate comes from the template: give it *Server Authentication* only — see [Templates that work](../configuration/adcs-templates.md).
+**Mitigations**: A request asking for `Any Purpose` is refused, and no policy can allow it. A certificate the CA returns with `Any Purpose`, or with no EKU at all, is not delivered, whatever `eku` lists; `hortval adcs check` reports such a template as `[!!]`. Give the template *Server Authentication* only — see [Templates that work](../configuration/adcs-templates.md).
 
 ---
 
@@ -173,7 +173,8 @@ template.
 
 **Mitigations**:
 - No delegation of enrollment authority — ACME clients never authenticate to ADCS directly *(architectural)*
-- ⚠️ **Operator responsibility**: do not configure `certificate-template` to point at an Enrollment Agent template. Hortval does not validate the template type.
+- A certificate the CA returns with the Certificate Request Agent EKU is not delivered, whatever `eku` lists; `hortval adcs check` reports such a template as `[!!]`.
+- ⚠️ **Operator responsibility**: do not configure `certificate-template` to point at an Enrollment Agent template.
 
 ---
 
@@ -232,7 +233,7 @@ template.
 
 **Attack**: A template carries an issuance policy whose OID is linked to an AD group (`msDS-OIDToGroupLink`): authenticating with a certificate that bears it grants that group's membership.
 
-**Mitigations**: The certificate has to be one that authenticates a client. The request may ask for Server Authentication only, unless a policy allows more. ⚠️ **Operator responsibility**: the template Hortval uses carries no issuance policy linked to a group.
+**Mitigations**: The certificate has to be one that authenticates a client. The request may ask for Server Authentication only, unless a policy allows more. A certificate the CA returns is not delivered if it carries an issuance policy that the authority's `issued-certificate.allowed-issuance-policies` does not list; see [What the authority returns](../configuration/authorities.md#what-the-authority-returns). ⚠️ **Operator responsibility**: list a policy there only once you have checked that no group is linked to it.
 
 ---
 
@@ -240,7 +241,7 @@ template.
 
 **Attack**: On an unpatched CA, a version 1 template whose subject is supplied in the request honours Application Policies injected in the CSR.
 
-**Mitigations**: The CSR may carry the Subject Alternative Name and Extended Key Usage extensions only: an Application Policies extension is refused before the request reaches the CA. Templates built as described in [Templates that work](../configuration/adcs-templates.md) are version 4.
+**Mitigations**: The CSR may carry the Subject Alternative Name and Extended Key Usage extensions only: an Application Policies extension is refused before the request reaches the CA. A certificate the CA returns is not delivered if its Application Policies differ from its EKU. Templates built as described in [Templates that work](../configuration/adcs-templates.md) are version 4.
 
 ---
 

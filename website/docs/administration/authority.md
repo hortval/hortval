@@ -10,6 +10,10 @@ are listed under
 A certificate that fails is not delivered: it is revoked at the CA, and its
 authority is **blocked**, which means it accepts no new orders until you unlock it.
 
+In `pki` mode, Hortval's own HTTPS certificate goes through the same check, and
+a refusal blocks its authority in the same way; see
+[TLS certificate manager](../configuration/tls.md).
+
 The `hortval authority` commands show what happened and put it right. Like
 Hortval's other commands, they run on the Hortval server, and what they do is
 written to the [audit trail](./audit.md).
@@ -36,8 +40,8 @@ The same authority after it returned a certificate with Client Authentication,
 which its configuration does not allow:
 
 ```
-  state       : BLOCKED since 2026-11-17 18:12 UTC, by the certificate of serial 460000239458268262e9bfd0e4000000002394, refused for usages
-  lifted by   : issued-certificate.skip-usages-check, if the check itself is wrong
+  state       : BLOCKED since 2026-11-19 11:24 UTC, by the certificate of serial 46000023b6ffd34765c70befa30000000023b6, refused for usages
+  lifted by   : issued-certificate.unsafe-skip-usages, if the check itself is wrong
 ```
 
 A `refused` line lists each refused certificate that is not revoked yet, either
@@ -136,7 +140,7 @@ Server Authentication alone, unless `eku` says otherwise. The reason names what
 is extra and what is missing:
 
 ```
-usages: it grants clientAuth (1.3.6.1.5.5.7.3.2), where policy "default" declares serverAuth (1.3.6.1.5.5.7.3.1)
+usages: it grants clientAuth (1.3.6.1.5.5.7.3.2), where authority "ca1" declares serverAuth (1.3.6.1.5.5.7.3.1) (ESC1)
 ```
 
 - **The template grants more than it should.** In `certtmpl.msc`, on the
@@ -306,8 +310,8 @@ certificate. A certificate that passes the check is revoked and **unlocks** the
 authority. One that fails is revoked as well, and blocks the authority again:
 
 ```
-The certificate the CA returned (request 9116, serial 460000239ca08f4982767e501200000000239c) fails the check, so a client would not receive it:
-  the certificate authority returned certificate 460000239ca08f4982767e501200000000239c, which this server does not deliver — usages: it grants clientAuth (1.3.6.1.5.5.7.3.2), where policy "default" declares serverAuth (1.3.6.1.5.5.7.3.1)
+The certificate the CA returned (request 9142, serial 46000023b6ffd34765c70befa30000000023b6) fails the check, so a client would not receive it:
+  the certificate authority returned certificate 46000023b6ffd34765c70befa30000000023b6, which this server does not deliver — usages: it grants clientAuth (1.3.6.1.5.5.7.3.2), where authority "ca1" declares serverAuth (1.3.6.1.5.5.7.3.1) (ESC1)
 It is revoked at the CA (superseded).
 The authority is blocked: hortval authority list shows it.
 ```
@@ -351,5 +355,5 @@ as `authority.unlocked`, `authority.refused_revoked`,
 server is stopped, these entries wait.
 
 A refused certificate appears as `certificate.refused`, with the failed check in
-`reason`. A certificate delivered because a `skip-*` key switched its check off
+`reason`. A certificate delivered because an `unsafe-skip-*` key switched its check off
 appears as `certificate.check_skipped`.

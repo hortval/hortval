@@ -91,6 +91,23 @@ This field sits at the `tls-certificate-manager` level, beside `bundles`:
 
 Hortval issues and renews its own server certificate through one of its configured authorities. The certificate is cached locally.
 
+Before it serves a new certificate, Hortval checks it the way it checks
+the certificates it delivers to ACME clients, against the rules of the authority that
+issued it; see [What the authority returns](./authorities.md#what-the-authority-returns).
+A certificate that fails is not served. It is revoked at the CA, the authority
+is blocked, and the previous certificate stays in service. A blocked authority
+accepts no new ACME orders either, until you unlock it; see
+[Refused certificates and blocked authorities](../administration/authority.md).
+The log says what happened:
+
+```
+the server certificate could not be renewed; the current one is kept … bundle=server not_after=2027-02-10 14:59:15 +0000 UTC err=the certificate issued for bundle "server" cannot be served: the certificate authority returned certificate 46000023b501051e29324c3b280000000023b5, which this server does not deliver - usages: …
+the certificate authority returned a server certificate this server does not serve, and the authority is blocked: hortval authority list shows it … bundle=server authority=ca1 serial=46000023b501051e29324c3b280000000023b5 categories=usages revocation=published
+```
+
+With no certificate at all — on the first start, with the CA out of reach —
+Hortval does not start.
+
 ```yaml
 bundles:
   - name: public

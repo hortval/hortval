@@ -130,6 +130,33 @@ title: Changelog
   still `pending` or `ready`, becomes `invalid`; the audit trail records
   `authorization.deactivate`. Caddy does this for an order it abandons.
 
+- **Every certificate the CA returns is checked before it is delivered**: the
+  key it certifies, its names, its usages, whether it is a CA certificate, its
+  signature, whether it authenticates as a directory account, its issuance
+  policies and its critical extensions. A certificate that fails is not
+  delivered: it is revoked at the CA, and its authority is blocked until you
+  unlock it. In `pki` mode, Hortval's own HTTPS certificate goes through the same
+  check. See [What the authority returns](../configuration/authorities.md#what-the-authority-returns).
+
+- **`hortval authority`** shows the state of each authority and the certificates
+  refused under it, revokes those certificates, unlocks an authority, and asks
+  the CA for a test certificate with `issue`. `hortval adcs check --issue` runs
+  the same test after its checks. See [Refused certificates and blocked
+  authorities](../administration/authority.md).
+
+- **`hortval adcs check` reads the template's usages and issuance policies.** A
+  template that grants more than the authority issues is reported as `[!!]`, and
+  one that needs a CA manager's approval as `[WARN]`. See
+  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
+
+- **`hortval uninstall --rights --account <account>`** removes the right to log on
+  as a service from the account you name, and needs no configuration. See
+  [The right to log on as a service](../administration/uninstall.md#the-right-to-log-on-as-a-service).
+
+- **In `files` mode, each reload of the server certificate is written to the
+  log**, and a certificate and key pair that cannot be used is reported once for
+  each change. See [TLS certificate manager](../configuration/tls.md).
+
 ### Fixes
 
 - **An `http-01` challenge answered with a redirect to `https` could never be
@@ -227,6 +254,9 @@ title: Changelog
 - **`finalize` on an order that is not `ready` answers `403 orderNotReady`** in
   every case (RFC 8555 §7.4). An order that was `processing`, `valid` or
   `invalid` answered `200`.
+
+- **`server.max-body-bytes` had no effect.** It now applies to every request,
+  and a request larger than the limit is refused with `413` (`malformed`).
 
 ### Security
 
@@ -364,6 +394,7 @@ title: Changelog
   | situation | was | now |
   |---|---|---|
   | a key your configuration offers is one the template refuses | `0` | `1` |
+  | a template grants usages the authority does not issue, or issuance policies it does not list | `0` | `1` |
   | the configuration cannot be found or read | `2` | `1` |
   | `hortval adcs check -h` | `2` | `0` |
 
@@ -554,6 +585,38 @@ title: Changelog
 - **An order and its authorizations live 24 hours, not 7 days.** Where the
   DNS-01 record is placed by hand, place it and let the client answer within 24
   hours; after that, start again with a new order and a new value.
+
+- **A certificate whose usages are not exactly those the authority issues is
+  refused**, and its authority is blocked. By default the authority issues Server
+  Authentication alone, so a template that adds Client Authentication, or any
+  other usage, now stops issuance. **What to do:** run `hortval adcs check`
+  before upgrading. A `[!!]` names the template setting to change; if the template
+  is right, declare its usages in the authority's `issued-certificate.eku`. See
+  [Fix the cause, then unlock](../administration/authority.md#fix-the-cause-then-unlock).
+
+- **Any Purpose and Certificate Request Agent can no longer be listed.**
+  `hortval validate` and the start refuse them in `csr.allowed-extra-eku` and in
+  `issued-certificate.eku`:
+
+  ```
+  issuance policy "default": csr.allowed-extra-eku: "anyPurpose" is Any Purpose (2.5.29.37.0), which stands for every usage and would cancel this list: name the usages you mean instead
+  ```
+
+  **What to do:** remove them, and name the usages your clients need.
+
+- **`server.max-body-bytes` below `524288` is refused** by `hortval validate`
+  and the start:
+
+  ```
+  server.max-body-bytes: 524287 is below the 524288 floor — a request carrying a large signature, a post-quantum one for instance, would be refused. Omit the key to get the 1048576 default, or set a value of at least 524288
+  ```
+
+  **What to do:** remove the key, or set it to at least `524288`.
+
+- **`hortval uninstall --all` keeps the right to log on as a service.** Other
+  services may run under the same account. **What to do:** remove the right with
+  `hortval uninstall --rights`, or with `--rights --account <account>` once the
+  configuration is gone.
 
 ## v0.9.5.1 - 2026-10-09
 

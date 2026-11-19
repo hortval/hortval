@@ -41,14 +41,35 @@ Each flag names what it removes; none implies another.
 | `--data` | the database, the markers, the audit trail, the installed configuration, `install.log` and `version_history` |
 | `--logs` | the log files |
 | `--binary` | the installed binary and its directory |
-| `--rights` | *Log on as a service* (`SeServiceLogonRight`) on the service account |
+| `--rights` | *Log on as a service* (`SeServiceLogonRight`) on the service account; with `--account <account>`, on the account you name, and no configuration is needed |
 | `--log-source` | the event log source; events already written then show as raw data |
-| `--all` | all of the above |
+| `--all` | all of the above except `--rights` |
 | `--install-dir <d>` | where the binary is, when the services are already gone and nothing names it any more |
 
 A directory is removed only once it is empty. A file or directory that
 `install` did not create is not removed: it is listed instead. The configuration
 goes last, once nothing else is left.
+
+## The right to log on as a service
+
+`--all` leaves *Log on as a service* on the service account: nothing records who
+granted it, and other services may run under the same account. Remove it
+yourself, naming the account, once you know nothing else needs it:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" uninstall --rights --account ".\hv-svc-test"
+```
+
+```
+removed       : revoked the right to log on as a service from .\hv-svc-test
+```
+
+`--account` needs no configuration, so it works after `--data` or `--all` has
+removed the configuration. A second run finds nothing to do and returns `0`:
+
+```
+already gone  : .\hv-svc-test does not hold the right to log on as a service
+```
 
 ## Removing everything
 

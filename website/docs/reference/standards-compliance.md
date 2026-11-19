@@ -66,7 +66,7 @@ Hortval checks the certificate **request** (the CSR) before it reaches the CA. W
 - **Names**: DNS names only, in the Subject Alternative Name, each one covered by a validated authorization. IP addresses, e-mail addresses, UPNs and URIs are refused.
 - **Subject**: a Common Name at most, and it must be one of the validated DNS names. Any other subject attribute (O, OU, C…) is refused.
 - **Extensions**: Subject Alternative Name and Extended Key Usage only; any other extension is refused.
-- **Extended Key Usage**: `serverAuth` only. A CSR asking for another usage (`clientAuth`, `codeSigning`, `anyPurpose`…) is refused, unless the policy lists it in `csr.allowed-extra-eku`.
+- **Extended Key Usage**: `serverAuth` only. A CSR asking for another usage (`clientAuth`, `codeSigning`…) is refused, unless the policy lists it in `csr.allowed-extra-eku`. Any Purpose and Certificate Request Agent are refused whatever the policy says.
 - **Keys and signature algorithms**: an allow-list per policy or per authority; by default RSA of at least 3072 bits, ECDSA on P-256 or P-384, and Ed25519. Which of them the CA signs is decided by its template.
 
 ## Regulatory compliance

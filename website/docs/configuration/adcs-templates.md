@@ -319,6 +319,22 @@ A duplicate of **Web Server** whose *Cryptography* tab is left as it is signs
 every key it receives, down to RSA 1024 (only RSA 512 was refused). Set the
 minimum key size and the provider category as above.
 
+A template whose *Issuance Requirements* tab requires **CA certificate manager
+approval** is not supported either. The CA holds each request until
+someone approves it, and Hortval does not wait that long. `hortval adcs check`
+reports such a template:
+
+```
+[WARN] template "ACME-Template-Server-Approval": requires a CA manager's approval; a certificate is issued only once someone approves the request, and Hortval waits about a minute per order
+```
+
+Clear *CA certificate manager approval*, then republish the template on the CA:
+
+```powershell
+certutil -config "PKI\LAB-RootCA" -SetCATemplates "-ACME-Template-Server-Approval"
+certutil -config "PKI\LAB-RootCA" -SetCATemplates "+ACME-Template-Server-Approval"
+```
+
 ## Check before going live
 
 Run [`hortval adcs check`](./adcs.md#preflight-your-setup-hortval-adcs-check) on the Hortval host: it

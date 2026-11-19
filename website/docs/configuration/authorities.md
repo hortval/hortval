@@ -188,14 +188,14 @@ What to do next, and the commands that do it, are on
 
 | Check | The certificate is refused when | Key that switches it off |
 |---|---|---|
-| Key | it certifies a key other than the one in the client's request | `skip-public-key-check` |
-| Names | it lacks a name the order asked for, carries a name the order did not prove, has no DNS name, or has a Common Name that is not one of its DNS names | `skip-names-check` |
-| Usages | its Extended Key Usage is not exactly what `eku` lists (Server Authentication alone by default); it has no Extended Key Usage at all, or carries Any Purpose or Certificate Request Agent; or its Application Policies do not match its Extended Key Usage | `skip-usages-check` |
-| Certification authority | it is a CA certificate, or its key usage lets it sign certificates or revocation lists | `skip-certification-authority-check` |
-| Signature | it is not signed by the issuer the CA returned with it, or with a hash other than SHA-256, SHA-384 or SHA-512 | `skip-signature-check` |
-| Account binding | it carries the security identifier of a directory account, so it would authenticate as that account | `skip-account-binding-check` |
-| Issuance policies | it carries an issuance policy that `allowed-issuance-policies` does not list | `skip-issuance-policies-check` |
-| Extensions | it carries a critical extension Hortval does not understand and `allowed-critical-extensions` does not list, or an extension only a CA certificate may carry | `skip-extensions-check` |
+| Key | it certifies a key other than the one in the client's request | `unsafe-skip-public-key` |
+| Names | it lacks a name the order asked for, carries a name the order did not prove, has no DNS name, or has a Common Name that is not one of its DNS names | `unsafe-skip-names` |
+| Usages | its Extended Key Usage is not exactly what `eku` lists (Server Authentication alone by default); it has no Extended Key Usage at all, or carries Any Purpose or Certificate Request Agent; or its Application Policies do not match its Extended Key Usage | `unsafe-skip-usages` |
+| Certification authority | it is a CA certificate, or its key usage lets it sign certificates or revocation lists | `unsafe-skip-certification-authority` |
+| Signature | it is not signed by the issuer the CA returned with it, or with a hash other than SHA-256, SHA-384 or SHA-512 | `unsafe-skip-signature` |
+| Account binding | it carries the security identifier of a directory account, so it would authenticate as that account | `unsafe-skip-account-binding` |
+| Issuance policies | it carries an issuance policy that `allowed-issuance-policies` does not list | `unsafe-skip-issuance-policies` |
+| Extensions | it carries a critical extension Hortval does not understand and `allowed-critical-extensions` does not list, or an extension only a CA certificate may carry | `unsafe-skip-extensions` |
 
 When the template is right and the check is wrong for your CA, tell Hortval
 what the template issues instead of switching the check off:
@@ -224,7 +224,7 @@ authorities:
 #### Switching a check off
 
 :::danger Each key below delivers certificates the check would refuse
-The `skip-*` keys are a workaround for a defect in a check, not a setting. With
+The `unsafe-skip-*` keys are a workaround for a defect in a check, not a setting. With
 one of them in place, a certificate that fails that check reaches the client,
 and so does what the check protects against. Remove the key as soon as the
 defect is fixed.
@@ -232,20 +232,20 @@ defect is fixed.
 
 | Key | What a client can then receive |
 |---|---|
-| `skip-public-key-check` | A certificate for a key it does not hold — or for a key someone else holds. |
-| `skip-names-check` | A certificate for names it never proved, or without the names it proved. |
-| `skip-usages-check` | A certificate valid for client authentication, code signing, or every usage — one that can log on to the domain as the name it carries (ESC1, ESC2, ESC3, ESC15). |
-| `skip-certification-authority-check` | A CA certificate: one that signs certificates every machine trusting your root accepts. |
-| `skip-signature-check` | A certificate your clients cannot chain to the CA, or signed with a weak hash. |
-| `skip-account-binding-check` | A certificate that authenticates as a directory account. |
-| `skip-issuance-policies-check` | A certificate that gives the directory group linked to its issuance policy (ESC13). |
-| `skip-extensions-check` | A certificate with extensions its relying parties will refuse, or that only a CA certificate may carry. |
-| `skip-all-checks` | All of the above. |
+| `unsafe-skip-public-key` | A certificate for a key it does not hold — or for a key someone else holds. |
+| `unsafe-skip-names` | A certificate for names it never proved, or without the names it proved. |
+| `unsafe-skip-usages` | A certificate valid for client authentication, code signing, or every usage — one that can log on to the domain as the name it carries (ESC1, ESC2, ESC3, ESC15). |
+| `unsafe-skip-certification-authority` | A CA certificate: one that signs certificates every machine trusting your root accepts. |
+| `unsafe-skip-signature` | A certificate your clients cannot chain to the CA, or signed with a weak hash. |
+| `unsafe-skip-account-binding` | A certificate that authenticates as a directory account. |
+| `unsafe-skip-issuance-policies` | A certificate that gives the directory group linked to its issuance policy (ESC13). |
+| `unsafe-skip-extensions` | A certificate with extensions its relying parties will refuse, or that only a CA certificate may carry. |
+| `unsafe-skip-all` | All of the above. |
 
 Hortval reports an active key in three places:
 
 - for each key, `hortval validate`, `install` and the server at start-up print:
-  *"SECURITY: authority "ca1": issued-certificate skip-usages-check turns
+  *"SECURITY: authority "ca1": issued-certificate unsafe-skip-usages turns
   checks of the issued certificate off. Certificates the authority returns are
   delivered without them; each one they would have refused is logged and
   audited. Remove the key once the defect it works around is fixed"*;

@@ -97,7 +97,23 @@ hortval service credentials -f C:\ProgramData\hortval\config.yml
 
 It asks for the new password once, checks it against the account, and writes it
 to both services. Nothing is restarted: the running server picks the new
-password up at its next start. `--password-stdin` reads it from standard input,
+password up at its next start. A successful run prints:
+
+```
+verified      : .\hv-svc-test accepted the password
+written       : hortval-ctrl
+proved        : hortval-ctrl started with the new secret
+written       : hortval
+done          : hortval takes the new secret at its next start; it is serving on the token it already holds
+```
+
+A password the account does not accept is refused, and nothing is written:
+
+```
+That is not .\hv-svc-test's password, so nothing was written — the registrations still hold what they held.
+```
+
+`--password-stdin` reads the password from standard input,
 for an unattended rotation. Exit code `0`: written to both services and checked;
 `1`: refused, nothing written; `4`: written to one service only — the console
 names which, and running the command again finishes it. The command does not

@@ -209,16 +209,19 @@ Before starting the server, verify the ADCS setup against the live CA:
 hortval adcs check -f config.yml
 ```
 
-It is **read-only** — no certificate is requested — and reports, for each ADCS
-authority:
+Without `--issue`, it is **read-only**: no certificate is requested. It
+reports, for each ADCS authority:
 
 - whether the CA is reachable,
 - whether the certificate template is **published**,
 - the template's **key requirement**,
 - whether the answering account may **enroll** on that template,
-- and whether the keys your configuration offers are keys that template accepts
+- whether the keys your configuration offers are keys that template accepts
   — the server certificate's own key, and every key the issuance policies allow
-  an ACME client to ask for.
+  an ACME client to ask for,
+- and whether the usages the template puts in every certificate are exactly
+  what the authority issues: Server Authentication alone, unless the authority's
+  `issued-certificate.eku` says otherwise.
 
 Run it on the Hortval host: it uses `certutil`, so it is Windows-only. On
 another platform it checks nothing, says so, and returns `0`:
@@ -255,31 +258,102 @@ Use `--operator` when you want to see what *you* can reach — comparing the two
 often what identifies a missing right. With no service account declared there is
 no other identity to ask, and the command answers as you without being told to.
 
-Each line is marked, and the marks are what the exit code is built from:
+On the Hortval host, a run against a working setup looks like this. The legend at
+the top explains the mark on each line:
+
+```
+Config: C:\ProgramData\hortval\config.yml
+Answered as: LAB\gmsa-t0core$ (S-1-5-21-1392218957-823177774-536599661-1106)
+
+Verdicts:  OK  as configured · WARN  works, worth a look · ??  could not be checked
+           !!  the template declares something that will refuse it; if issued
+               certificates show otherwise, install with --trust-issued-certificate
+          FAIL established: fix it before issuing
+       SKIPPED a refusal switched off by the authority's unsafe-skip-* key
+
+Authority "ca1" (type adcs): ca="PKI\LAB-RootCA" template="ACME-Template-Server"
+  [OK] CA "PKI\LAB-RootCA" reachable
+  [OK] template "ACME-Template-Server" is published
+  [OK] template requires ECDSA P-256 exactly
+  [OK] LAB\gmsa-t0core$ (S-1-5-21-1392218957-823177774-536599661-1106) may enroll on template "ACME-Template-Server": the template grants Enroll to S-1-5-21-1392218957-823177774-536599661-1118
+  [OK] template "ACME-Template-Server": grants exactly what authority "ca1" issues
+  [OK] bundle "server": presents ECDSA P-256, which authority "ca1" accepts
+```
+
+The marks are what the exit code is built from:
 
 | mark | meaning | exit code |
 |---|---|---|
 | `[OK]` | checked, and as configured | `0` |
+| `[WARN]` | works, but worth a look | `0` |
 | `[??]` | the template's requirement, or its permissions, could not be established — so nothing is claimed either way | `0` |
-| `[!!]` | a key your configuration offers is one this template refuses | `1` |
+| `[!!]` | the template declares something that will get a certificate refused: a key your configuration offers and the template refuses, or usages the authority does not issue | `1` |
 | `[FAIL]` | the CA is unreachable, the template is not published, it can issue nothing at all, or it does not let this account enroll | `1` |
+| `[SKIPPED]` | a `[!!]` switched off by an `unsafe-skip-*` key on the authority; see [Switching a check off](./authorities.md#switching-a-check-off) | `0` |
 
 `[??]` deliberately does not fail: on a host that cannot read the template there
 is nothing to conclude, and a check that failed there would fail on every
-machine without `certutil`. A `[!!]` does fail: the template declares a requirement
-that excludes that key.
+machine without `certutil`.
 
-`adcs check` reads what the template **declares** — the algorithm it pins and its
-minimum key size. An `[OK]` is not a proof of issuance: only a certificate
-actually issued is — see [Templates that work](./adcs-templates.md), whose setups
-were checked up to issuance.
+A `[WARN]` does not fail either. A template that needs a CA manager's approval,
+for instance, is reported this way:
+
+```
+[WARN] template "ACME-Template-Server-Approval": requires a CA manager's approval; a certificate is issued only once someone approves the request, and Hortval waits about a minute per order
+```
+
+A `[!!]` does fail: the template declares something that
+rules the certificate out. When the usages are the cause, the line says what to
+change on the template and how to republish it:
+
+```
+[!!] template "ACME-Template-Server-SrvCli": puts clientAuth (1.3.6.1.5.5.7.3.2) in every certificate, which authority "ca1" does not issue (ESC1)
+     In certtmpl.msc, on this template's Extensions tab, set Application Policies to exactly what authority "ca1" issues. Then republish it on the CA, or the change is not picked up:
+       certutil -config "PKI\LAB-RootCA" -SetCATemplates -ACME-Template-Server-SrvCli
+       certutil -config "PKI\LAB-RootCA" -SetCATemplates +ACME-Template-Server-SrvCli
+     Or, if the template is right, set issued-certificate.eku of authority "ca1" to what it grants.
+```
+
+Each cause and its fix are described on
+[Refused certificates and blocked authorities](../administration/authority.md#fix-the-cause-then-unlock).
+
+`adcs check` reads what the template **declares** — the algorithm it pins, its
+minimum key size and its usages. An `[OK]` is not proof of issuance: only a
+certificate actually issued is. `--issue` asks for one.
+
+### Ask for a test certificate: `--issue`
+
+```powershell
+hortval adcs check --issue
+```
+
+After the checks, each authority whose checks all pass is asked for a test
+certificate, as the service account. That certificate goes through the same
+check as a client's certificate. The run above then ends with:
+
+```
+Authority "ca1", test certificate:
+Asking authority ca1 for a certificate for hortval-emit-test.hortval.lab.local.
+The CA issued a certificate (request 9137, serial 46000023b1d6bd577cdd1d04da0000000023b1), and it passes the check.
+The test certificate is revoked at the CA (cessation of operation).
+```
+
+This is the same test as `hortval authority issue`: a certificate that passes
+unlocks a blocked authority, and one that fails is revoked and blocks it; see
+[Refused certificates and blocked authorities](../administration/authority.md#check-the-fix).
+An authority with a check that did not pass is not asked; `hortval authority
+issue <authority>` asks it anyway.
+
+`--issue` asks as the service account, so it cannot be combined with
+`--operator` (exit code `2`).
 
 | Exit | Meaning |
 |---|---|
 | `0` | every check that ran passed — including a run where every authority was skipped |
 | `1` | at least one `[!!]` or `[FAIL]`; also when the configuration could not be read, or a service account is declared but no control service is registered |
-| `2` | bad invocation |
+| `2` | bad invocation, or `--issue` with `--operator` |
 | `3` | nothing was checked: `service.adcs-preflight` is `never`. `--force` checks once anyway, without changing the configuration |
+| `6` | with `--issue`: every check passed, but an authority did not issue a certificate that Hortval would deliver — the check refused it, the CA refused the request, or the CA holds it pending |
 | `69` | the command was not handed to the control service (Windows) |
 | `72` | this binary is not the one the control service runs (Windows) |
 
