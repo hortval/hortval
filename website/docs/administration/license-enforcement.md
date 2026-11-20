@@ -189,7 +189,7 @@ hortval license force-grace -f config.yml --confirm   # actually opens the windo
 ```
 
 Without `--confirm`, the command only **previews** what would happen and
-exits without writing anything. The preview shows the anchor, the global
+exits `3` without writing anything. The preview shows the anchor, the global
 cap, and the window the binary would receive.
 
 Force-grace is intentionally narrow: it is only for a real license that

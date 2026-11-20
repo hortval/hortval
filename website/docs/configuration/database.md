@@ -13,9 +13,9 @@ Hortval stores all ACME state (accounts, orders, challenges, certificates, audit
 
 | Driver | Key | Notes                                                                                               |
 |---|---|-----------------------------------------------------------------------------------------------------|
-| SQLite | `sqlite` | Default. No setup required. Recommended for single-node deployments. Do not supports multiple nodes |
-| PostgreSQL | `postgres` | Recommended for multi node deploymnent.                                                             |
-| SQL Server | `sqlserver` | For environments standardized on Microsoft SQL Server.                                              |
+| SQLite | `sqlite` | Default. No setup required. Single host only — an Active / Passive pair cannot share it. |
+| PostgreSQL | `postgres` | Can be shared by a cold Active / Passive pair, with only one instance running at a time — see [Deployment topology](../administration/deployment-topology.md). |
+| SQL Server | `sqlserver` | Can be shared by a cold Active / Passive pair, with only one instance running at a time — see [Deployment topology](../administration/deployment-topology.md). |
 
 ## Configuration
 
@@ -192,8 +192,8 @@ one at every start:
 Database schema in use  schema=public
 ```
 
-Two instances sharing a database **and a schema** share their data. That is a
-valid multi-node deployment — and an accident that looks identical from the
+Two instances sharing a database **and a schema** share their data. That is an
+Active / Passive pair; it is also what an accident looks like from the
 database's side. For two separate installations, give each one a schema:
 
 ```yaml

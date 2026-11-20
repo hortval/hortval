@@ -146,7 +146,11 @@ Hortval queries the DNS servers that its [DNS validation profile](../configurati
 
 ## Renewal
 
-Once the certificate is issued, certbot can renew it automatically via the `certbot.timer` systemd unit:
+Once the certificate is issued, certbot can renew it automatically via the `certbot.timer` systemd unit. The Debian package enables it at installation; elsewhere, enable it:
+
+```bash
+systemctl enable --now certbot.timer
+```
 
 Test the renewal against Hortval:
 

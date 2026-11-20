@@ -29,7 +29,7 @@ workers:
 
 | Field | Default | Description |
 |---|---|---|
-| `worker-id` | `worker` | Unique identifier for this worker instance. Useful in multi-node deployments. |
+| `worker-id` | `worker` | Unique identifier for this worker instance. Set a different one on each host of an Active / Passive pair to tell them apart in the logs. |
 | `workers` | `16` | Number of concurrent worker goroutines. Goroutines are essentially free in Go (~2 KB stack each), so the default is generous; raise it further only if you observe the queue backed up. |
 | `lease` | `30s` | How long a worker holds a job lock. If processing takes longer, the lease is renewed automatically. |
 | `idle-min` | `50ms` | Minimum polling interval when the queue is empty. |
@@ -119,8 +119,7 @@ The default settings (16 workers, 1s–2m backoff) work well for most deployment
 
 - **High certificate volume**: increase `workers` and `queue-size`
 - **Slow ADCS**: increase `max-backoff` and `lease` to tolerate longer processing times
-- **Multi-node**: set a unique `worker-id` per instance to distinguish workers in logs
-- **Many idle instances against a shared database (HA)**: raise `idle-max` to `1s`–`2s` to reduce the steady-state read load on the shared database. The defaults are tuned for a single-instance deployment, where the per-poll cost is negligible and tight polling keeps certificate-issuance latency low.
+- **Active / Passive pair**: set a unique `worker-id` on each host to tell them apart in the logs
 
 ## Tuning Relationships
 
@@ -128,17 +127,9 @@ The default settings (16 workers, 1s–2m backoff) work well for most deployment
 - Keep `lease` long enough to avoid premature reclaim during transient slowdowns, while still allowing acceptable post-crash recovery time.
 - In orchestrators, configure termination grace period to be greater than both `server.shutdown-timeout` and `workers.drain-timeout` (plus margin).
 
-## Multi-node Deployments
+## Two hosts, one database
 
-Running multiple Hortval instances against the same database is supported (PostgreSQL, SQL Server). Each instance competes for job leases — only one instance processes each job. Set `worker-id` to a unique value per instance:
-
-```yaml
-# Node 1
-workers:
-  worker-id: "worker-node1"
-```
-```yaml
-# Node 2
-workers:
-  worker-id: "worker-node2"
-```
+Running two Hortval instances concurrently against the same database
+(Active / Active) is **not supported**. Two hosts can share a PostgreSQL or SQL
+Server database as a cold Active / Passive pair, with only one instance running
+at a time — see [Deployment topology](../administration/deployment-topology.md).

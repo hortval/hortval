@@ -50,7 +50,8 @@ revoke: CA revocation failed, will retry ... backend=ca1 serial=4600001e86a7a7d5
 Until the CA revokes it, the certificate stays valid for anyone who checks the
 CA's CRL. Hortval tries again after 1 minute, 1 hour, 2 hours, 24 hours,
 48 hours, then every 96 hours, ten attempts in all; it then gives up and writes
-`certificate.revoke.publish_failed` to the audit trail.
+`certificate.revoke.publish_failed` to the audit trail. Granting the role before
+then lets the next attempt go through.
 
 If you cannot (or do not want to) grant that role, disable CA propagation per
 authority with `disable-ca-revocation: true` — see

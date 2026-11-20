@@ -231,8 +231,9 @@ process list nor your shell history.
 | Code | Meaning |
 |---|---|
 | `0` | installed, and the environment answered for it |
-| `1` | refused before acting — nothing was touched |
-| `2` | bad invocation, or the configuration is invalid — nothing was touched |
+| `1` | refused before acting — nothing was touched: the configuration is invalid, or the `-o` path already exists |
+| `2` | bad invocation — nothing was touched |
+| `3` | refused, and `--ignore-dacl-check` overrides it: a configured directory looks unwritable by the service account. What the steps before it put in place stays |
 | `4` | a step acted and a later one stopped: what is in place stays, and running it again finishes it. The console lists what was done before the stop |
 | `5` | installed, and the **environment** refuses: an enrollment right on the template, an unreachable database, a firewall. The boot is **not** armed — fix what is reported and run it again |
 

@@ -19,9 +19,9 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   drain budget it announces is the one you configured in
   `workers.drain-timeout`.
 
-  A failed start is now distinguishable from a clean stop: `sc query` shows
-  `WIN32_EXIT_CODE 1066` with a service-specific code, where a normal stop shows
-  `0`. Code `4` means the service was stopped before it ever served.
+  A failed start says why. Followed by `hortval start`, the refusal is that
+  command's exit code. Without a console following it, as at a machine restart,
+  `sc query` shows `WIN32_EXIT_CODE 1066` with the code in `SERVICE_EXIT_CODE`.
 
   The `service:` section, the account it runs as and the group you can allow to
   start it: [Windows services](../configuration/service.md).
@@ -390,29 +390,13 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   — and the note there on scoping an exclusion by argument rather than by
   binary, which keeps the protection you want.
 
-- **`hortval adcs check` returns different exit codes.** Three changes, and
-  `hortval adcs check -h` now lists every code this command returns:
-
-  | situation | was | now |
-  |---|---|---|
-  | a key your configuration offers is one the template refuses | `0` | `1` |
-  | a template grants usages the authority does not issue, or issuance policies it does not list | `0` | `1` |
-  | the configuration cannot be found or read | `2` | `1` |
-  | `hortval adcs check -h` | `2` | `0` |
-
-  The first is the one that matters: the command printed the finding and exited
-  `0`, so a script preflighting an installation reported a pass on a setup whose
-  very first certificate request would be denied by the CA. A pipeline gating on
-  this command may start failing where it passed before — and when it does, it is
-  reporting something that was already true.
-
-  The second separates "fix your configuration" from "fix your command line":
-  `2` now means only a malformed command, as it does for an unknown subcommand.
-
-  A requirement the command could not read is still `0`: it reports `[??]` and
-  claims nothing, so a host without `certutil` is unaffected. The marks and what
-  each one costs:
-  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
+- **Exit codes follow one table.** Every command returns `0` when it did what
+  was asked, `1` when it refused before acting, `2` for a bad invocation, `3`
+  when it refused and a flag overrides the refusal (a preview without
+  `--confirm` included), and `4` when a step acted and a later one stopped.
+  `5`–`7` and `69`–`72` mean what each command's help says. The `Exit codes:`
+  block of `hortval <command> -h` is authoritative: a script that tests a
+  specific code should read it again.
 
 - **`workdir` may no longer be the directory holding the configuration.** The
   service must be able to write its working directory and must not be able to

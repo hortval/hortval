@@ -9,12 +9,10 @@ description: "The Subject, SAN, extension and CSR rules Hortval enforces on ever
 
 Hortval enforces a strict identity model on every certificate request. The Subject, SAN and structure rules below are **mandatory and not configurable**; the only setting is the list of extra EKUs a policy may accept (`csr.allowed-extra-eku`).
 
-:::warning These rules are enforced on the request, not on what your CA returns
-Every rule on this page is checked against the CSR and the ACME order, before submission. The certificate your CA issues is **not** re-checked against them.
+:::warning The template decides what the certificate contains
+Every rule on this page is checked against the CSR and the ACME order before the request reaches the CA. What goes into the certificate, however, is decided by the ADCS template, not by the request.
 
-Hortval prevents an ACME client from *asking* for a dangerous certificate. It does not prevent your CA from *issuing* one. If the ADCS template adds a SAN, sets a different Subject, or grants a broader EKU than was requested, Hortval returns that certificate to the client without detecting the difference.
-
-The template decides the Subject as well. On a test CA, certificates issued through Hortval to lego and to certbot carry an empty Subject, the name being in the SAN only:
+The template decides the Subject. On a test CA, certificates issued through Hortval to lego and to certbot carry an empty Subject, with the name in the SAN only:
 
 ```
 subject=
@@ -24,13 +22,13 @@ X509v3 Extended Key Usage:
     TLS Web Server Authentication
 ```
 
-The template decides the EKU in the same way: a template whose *Application Policies* list Server Authentication and Client Authentication put both in a certificate requested by certbot, whose CSR asks for no EKU at all.
+The template decides the EKU in the same way: a template whose *Application Policies* list Server Authentication and Client Authentication puts both in a certificate requested by certbot, whose CSR asks for no EKU at all.
 
-So Hortval's policy **filters the request**, and the template **returns what it is configured to return**. Checking the template is not optional: its Subject, its SAN and its Application Policies are what your clients receive — see [Templates that work](../configuration/adcs-templates.md#creating-a-template).
+Hortval therefore reads every certificate the CA returns before delivering it. A certificate is **not delivered** if it certifies a key other than the one requested, lacks a name the order asked for, carries a name the order did not prove, or has an EKU that is not exactly the one its authority issues — the `authorities` entry the request went through. The certificate is revoked at the CA, and its authority is blocked until you unlock it. [Authorities → What the authority returns](../configuration/authorities.md#what-the-authority-returns) lists every check; [Refused certificates and blocked authorities](../administration/authority.md) says what to do when a certificate is refused.
 
-Refusing such a certificate after it is issued would not undo it either. It exists at the CA from the moment it is signed, in the CA's database, valid for anyone who trusts the CA. Only a revocation **at the CA** cancels it, and that needs the *Issue and Manage Certificates* right on the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation).
+Refusing a certificate does not undo it: it exists at the CA from the moment it is signed. Only a revocation **at the CA** cancels it, and that needs the *Issue and Manage Certificates* right on the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation). With `disable-ca-revocation: true`, Hortval does not revoke it; the certificate is listed for you to revoke.
 
-The mitigations below are therefore only as strong as the template they are paired with. See [ADCS hardening & shared responsibility](./hardening.md).
+A template that issues the wrong certificate blocks its authority on the first order. Check the template before going live: its Subject, SAN and Application Policies are what your clients receive — see [Templates that work](../configuration/adcs-templates.md#creating-a-template) and [`hortval adcs check`](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check). See also [ADCS hardening & shared responsibility](./hardening.md).
 :::
 
 ## Core Principle

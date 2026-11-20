@@ -7,7 +7,7 @@ description: "Hortval serves ACME Renewal Information (RFC 9773), so clients tha
 
 # ACME renewal information (RFC 9773)
 
-Hortval implements [ACME Renewal Information (ARI)](https://datatracker.ietf.org/doc/html/rfc9773), the standard mechanism that lets the server tell ACME clients **when** to renew. A client that implements ARI renews inside the suggested window instead of using its own threshold. Caddy and acme.sh read it (Caddy's log shows `got renewal info`, acme.sh prints `Next renewal time picked from ARI window`). certbot 4.0 does not query it: it renews on its own threshold, and keeps working.
+Hortval implements [ACME Renewal Information (ARI)](https://datatracker.ietf.org/doc/html/rfc9773), the standard mechanism that lets the server tell ACME clients **when** to renew. A client that implements ARI renews inside the suggested window instead of using its own threshold. Caddy, acme.sh and lego read it (Caddy's log shows `got renewal info`, acme.sh prints `Next renewal time picked from ARI window`). certbot 4.0 does not query it: it renews on its own threshold, and keeps working.
 
 ARI is **always enabled** and exposes one new endpoint:
 

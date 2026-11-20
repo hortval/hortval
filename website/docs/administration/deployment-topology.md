@@ -30,6 +30,10 @@ One Hortval process on one host, with its own database. This is the recommended 
 
 This covers the vast majority of enterprise PKI volumes.
 
+Throughput is set by the job engine — how many `workers` run challenge
+validation and issuance in parallel — and by how fast your database commits and
+your CA signs. To raise it, see [Workers → Tuning](../configuration/workers.md#tuning).
+
 ### Cold Active / Passive (manual switchover)
 
 You can install Hortval on two hosts for failover, **as long as only one instance is running at a time**. The standby is fully stopped (process not running, port not bound). The administrator switches manually : stop the active node, then start the standby.

@@ -117,6 +117,9 @@ hortval cold-start extend -f config.yml
 hortval cold-start extend --confirm -f config.yml
 ```
 
+The preview exits `3`; with `--confirm`, the command exits `0` once the window
+is open.
+
 `cold-start extend` is intentionally a separate, deliberate action so that
 running the server without a license is always a conscious decision.
 

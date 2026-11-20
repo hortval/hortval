@@ -117,7 +117,7 @@ by running it again, and on a machine where nothing is left it returns `0`.
 | `0` | done — or there was nothing to remove |
 | `1` | refused before acting; the machine is intact |
 | `2` | bad invocation |
-| `4` | partly done: what was removed stays removed, and what is left is named, with the command to run |
+| `4` | partly done: what was removed stays removed, and what is left is named, with either a command to run or this command to run again |
 
 ## Linux
 

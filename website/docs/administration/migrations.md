@@ -201,7 +201,7 @@ Database schema in use  schema=public
 ```
 
 Two instances pointed at the same database **and the same schema** share their
-data. That is a valid multi-node deployment, and an accident that looks identical
+data. That is an Active / Passive pair; it is also what an accident looks like
 from the database's side. For two separate installations, give each one a schema:
 
 ```yaml

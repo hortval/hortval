@@ -107,8 +107,26 @@ the server certificate could not be renewed; the current one is kept … bundle=
 the certificate authority returned a server certificate this server does not serve, and the authority is blocked: hortval authority list shows it … bundle=server authority=ca1 serial=46000023b501051e29324c3b280000000023b5 categories=usages revocation=published
 ```
 
-With no certificate at all — on the first start, with the CA out of reach —
-Hortval does not start.
+Renewal starts once the certificate enters the `renew-before` window: one
+attempt at startup, then one on each TLS connection, never two at a time. While
+the authority is blocked, an attempt stops before reaching the CA. Until one
+succeeds, the current certificate stays in service, and the warning above is
+written at most once an hour per bundle.
+
+An expired certificate is still served, and the server keeps running; ACME
+clients refuse the connection on their own. From then on, every failed attempt
+logs an error:
+
+```
+the server certificate could not be renewed, and the one still served has expired
+```
+
+The same applies at startup: a cached certificate that has expired is served,
+and renewal is attempted in the background. Hortval does not start without a
+certificate it can serve. That happens on the first start with the CA out of
+reach, or after the bundle's authority or names have changed: the cached
+certificate no longer matches, so Hortval obtains a new one before it serves,
+and stops (exit `1`) if it cannot.
 
 ```yaml
 bundles:

@@ -128,6 +128,8 @@ CertUtil: -SetCATemplates command completed successfully.
 CertUtil: -SetCATemplates command completed successfully.
 ```
 
+Between the two commands, the CA issues nothing from this template.
+
 The configuration extracts below go under the authority, in
 `authorities[]`; the fields are described under
 [What the authority returns](../configuration/authorities.md#what-the-authority-returns).

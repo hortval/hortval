@@ -145,27 +145,26 @@ platform, and, as a Windows service, through the fields a service manager reads.
 | `0` | Stopped cleanly, after having served. |
 | `1` | Refused to start, or stopped on an error. The reason is on stderr and in the configured log: an invalid configuration, a database this binary will not touch, a licence that does not permit boot. |
 | `2` | The command line was wrong — an unknown flag, or a `--trace` file that could not be opened. |
-| `4` | Stopped before it ever served. Something asked it to stop — a service stop, or Ctrl+C — while it was still starting. |
+| `4` | Stopped before it ever served: Ctrl+C arrived while it was still starting. In a console only, when Hortval runs outside the service manager. |
 
 `hortval start`, which starts the registered service and follows its boot, has
-codes of its own (`69` to `72`): see
+codes of its own (`69` to `72`), and answers `1` when the service is stopped
+during the boot it follows: see
 [Start, stop, status](start-stop-status.md#start).
-
-`4` exists so that "never started" is not reported as "ran, then stopped". A
-service manager reads the code on its own, with no log in front of it: without a
-distinct value, a boot interrupted after ten seconds looks exactly like a clean
-overnight run.
 
 ### As a Windows service
 
 These are **service-specific** codes, not Win32 error codes. A stopped service
-reports two fields, and both matter:
+reports two fields, `WIN32_EXIT_CODE` and `SERVICE_EXIT_CODE`:
 
-- `WIN32_EXIT_CODE` is `1066` — `ERROR_SERVICE_SPECIFIC_ERROR`. It always means
-  "the number that describes this failure is in the other field".
-- `SERVICE_EXIT_CODE` carries the value from the table above.
-
-A `WIN32_EXIT_CODE` of `0` means the service stopped with no error at all.
+- `1066` (`ERROR_SERVICE_SPECIFIC_ERROR`) in `WIN32_EXIT_CODE` means the code is
+  in `SERVICE_EXIT_CODE`, from the table above. A service that dies without
+  anyone stopping it shows this, including a start that fails at a machine
+  restart.
+- `0` in both fields follows a stop someone asked for, even during the start, so
+  the recovery actions do not restart a service you just stopped. It also
+  follows a start that `hortval start` was following and that refused for good:
+  that command's exit code gives the refusal.
 
 Two values you may see there are written by Windows, not by Hortval:
 
