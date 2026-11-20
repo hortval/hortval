@@ -32,9 +32,9 @@ need one: it is the only part you cannot rebuild.
 
 From 0.9.6 Hortval installs and runs as a Windows service: the binary goes to
 `C:\Program Files\Hortval`, the configuration and the data to
-`C:\ProgramData\hortval`. Six changes to `config.yml` stop startup. The
-procedure below takes an installation run from a folder of your own to the
-service; the sections after it detail each change.
+`C:\ProgramData\hortval`. The procedure below takes an installation run from
+a folder of your own to the service. The sections after it detail each change
+that stops startup; `hortval validate` names each one.
 
 ### From a folder to the service, step by step
 
@@ -208,7 +208,7 @@ The 0.9.5 `audit.log` is left as it is: see
 
 From then on, run every command with the installed binary, and edit
 `C:\ProgramData\hortval\config.yml`. A command that hands work to the services —
-`start`, `migrate`, `diag`, `backup create`… — refuses from any other copy, with
+`start`, `migrate`, `diag`, `backup create`… — refuses from a different binary, with
 exit code `72`. Keep `C:\hortval` with the 0.9.5 binary as long as you keep the
 0.9.5 audit log.
 
@@ -247,9 +247,6 @@ of the old keys does not load; the binary names the replacement.
 file used to have. If you never set `database.path`, that name is already taken by
 the database, and startup stops with `db.sqlite exists and is not a directory`.
 
-That is deliberate: the alternative was a server creating an empty database at a
-new address and leaving your data beside it, unreferenced.
-
 **The file inside keeps its name, so nothing is renamed.** Go to the working
 directory first — `C:\ProgramData\hortval\workdir` for an installed service:
 
@@ -278,10 +275,6 @@ them beside the new ones.
 
 Use `database.dir`. PostgreSQL and SQL Server keep `dsn` unchanged.
 
-A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
-`busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1` and
-`10000`.
-
 ### An issuance policy's `max-san` must fit the per-account limits
 
 A policy whose `max-san` is above `rate-limiting.pending-authorizations.max` or
@@ -297,6 +290,40 @@ A configuration copied from the full example of earlier releases has exactly
 this: `max-san: 50` with `max: 30`. Raise the limit the message names, or remove
 the `rate-limiting` keys you did not mean to set: the defaults are now `300` for
 both. See [Rate limiting](./configuration/rate-limiting.md#limits-and-the-largest-order).
+
+### The template's usages must be those the authority issues
+
+Every certificate the CA returns is now checked before it is delivered. One
+whose Extended Key Usages are not exactly those of its authority is refused,
+and the authority is blocked. By default an authority issues Server
+Authentication alone, so a template that adds Client Authentication, or any
+other usage, stops issuance.
+
+After installing, run `hortval adcs check` with the installed binary. A `[!!]`
+line names what the template puts in every certificate, which the authority does
+not issue, followed by what to do (here, the end of the line and what follows):
+
+```
+  [!!] template "ACME-Template-Server-DoNotUse": puts … clientAuth (1.3.6.1.5.5.7.3.2), … in every certificate, which authority "ca1" does not issue (ESC3, ESC1, ESC2)
+       In certtmpl.msc, on this template's Extensions tab, set Application Policies to exactly what authority "ca1" issues. Then republish it on the CA, or the change is not picked up:
+         certutil -config "PKI\LAB-RootCA" -SetCATemplates -ACME-Template-Server-DoNotUse
+         certutil -config "PKI\LAB-RootCA" -SetCATemplates +ACME-Template-Server-DoNotUse
+       Or, if the template is right, set issued-certificate.eku of authority "ca1" to what it grants.
+```
+
+`hortval adcs check` then exits `1`.
+
+Change the template, or declare its usages in the authority's
+`issued-certificate.eku` — see
+[Authorities → What the authority returns](./configuration/authorities.md#what-the-authority-returns)
+and [Fix the cause, then unlock](./administration/authority.md#fix-the-cause-then-unlock).
+
+### Settings few configurations carry
+
+`hortval validate` also refuses a DNS profile whose `mode` is not `local`, or
+that sets `authoritative: true` without `dns-server`; Any Purpose or Certificate
+Request Agent in `csr.allowed-extra-eku` or `issued-certificate.eku`; and
+`server.max-body-bytes` below `524288`. Its message says what to write instead.
 
 ### Orders live 24 hours
 

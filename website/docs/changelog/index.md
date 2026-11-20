@@ -159,6 +159,27 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   log**, and a certificate and key pair that cannot be used is reported once for
   each change. See [TLS certificate manager](../configuration/tls.md).
 
+- **Every audit line is signed**, and a trail can be checked without the
+  database: `hortval audit verify -dir <directory> -trust <fingerprint>`.
+  `hortval audit keys` prints the fingerprint in use. The key rotates on its own
+  within a month, and each rotation means handing the new fingerprint over. See
+  [The signing key](../administration/audit.md#the-signing-key).
+
+- **`hortval adcs check` answers as the service account**, and checks that it may
+  enroll on the certificate template, groups expanded the way the CA expands
+  them. A template it may not enroll on is a `[FAIL]`, exit `1`. `--operator`
+  probes as you. `hortval install` runs the same check. See
+  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
+
+- **`hortval diag` checks what a start needs** — the directories, the identity,
+  the database, the configuration's rules, the CA and the template — for you
+  and for the service account, and changes nothing. The same checks run at every
+  start of the service. See [diag](../administration/diag.md).
+
+- **`service.adcs-preflight` says when `certutil.exe` may run**: at every start
+  (`boot`, the default), only when you ask (`on-demand`), or `never`. See
+  [When certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run).
+
 ### Fixes
 
 - **An `http-01` challenge answered with a redirect to `https` could never be
@@ -284,325 +305,92 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 
 ### Breaking changes
 
-- **Every audit line is now SIGNED, and the line format changed with it.**
-  `schema` is `"2"`. The `mac` field became `sig` — the line&#39;s own signature —
-  and `prev_mac` became `prev`, which carries the previous record&#39;s signature.
-  Each line also carries the `server_id` of the node that wrote it, inside the
-  signed bytes.
+**Hortval now installs and runs as a Windows service.** An installation run from
+a folder moves to the service once, keeping its data, its ACME accounts and its
+licence: follow
+[Upgrading → From a folder to the service, step by step](../upgrading.md#from-a-folder-to-the-service-step-by-step).
+The configuration changes below are part of that procedure, and
+`hortval validate -f <config>` names each one. If nothing at your site scripts
+Hortval, the last group does not concern you.
 
-  What this buys: a trail can be checked **without the database**. A copy of the
-  directory plus the fingerprint of the key in use is enough to verify every
-  line, every junction and every segment boundary — which is what lets an
-  auditor work from an archive, on any machine.
+#### In your configuration
 
-  **What to check:** anything parsing the trail for `mac` or `prev_mac` reads
-  fields that no longer exist. Point it at `sig` and `prev`.
+- **`workdir` may not be the directory holding the configuration.** Put it
+  below: `workdir: "%CONFIGDIR%/workdir"`, which is what `hortval init` writes.
+- **`database.path`, `audit.path` and `logs.file` become `database.dir`,
+  `audit.dir` and `logs.dir`**, each naming the directory that holds the files.
+  The audit trail and the application log now default to `%CONFIGDIR%/audit` and
+  `%CONFIGDIR%/logs`. Nothing is moved for you.
+- **`database.dsn` is refused for SQLite.** Use `database.dir`. PostgreSQL and
+  SQL Server keep `dsn`.
+- **An issuance policy's `max-san` may not exceed the per-account limits.** A
+  configuration copied from the full example of earlier releases (`max-san: 50`
+  with `pending-authorizations.max: 30`) is affected. Raise the limit the message
+  names, or remove the `rate-limiting` keys you did not mean to set: the new
+  defaults fit any `max-san` up to 300.
+- **Three settings few configurations carry are refused**: a DNS profile whose
+  `mode` is not `local`, or with `authoritative: true` and no `dns-server`; Any
+  Purpose or Certificate Request Agent in an EKU list; `server.max-body-bytes`
+  below `524288`.
 
-  :::danger A trail written before this release is not checked by this release
-  Earlier trails are MAC-chained and carry no per-line signature, so this
-  version answers `this trail holds N file(s) and none of them announces a
-  signing key, so there is nothing to check them against`. The reverse is also
-  true: a release predating this one cannot read a trail written now.
+#### Beyond the configuration
 
-  Keep the binary that wrote it to check archived history, and treat the
-  segments from before the upgrade as closed archive. Nothing is lost and
-  nothing is rewritten — the files stay exactly as they are.
-  :::
+- **An existing SQLite database moves into its directory**, or the server does
+  not start; `hortval validate` does not see it. See
+  [Move the SQLite database into its new directory](../upgrading.md#move-the-sqlite-database-into-its-new-directory).
+- **A certificate whose usages are not exactly those of its authority is
+  refused**, and the authority is blocked. By default an authority issues Server
+  Authentication alone, so a template that adds Client Authentication stops
+  issuance. Run `hortval adcs check` after installing: see
+  [The template's usages must be those the authority issues](../upgrading.md#the-templates-usages-must-be-those-the-authority-issues).
+- **The 0.9.5 audit trail is not checked by this release**, which signs every
+  line. Keep the old trail as an archive, with the 0.9.5 binary to verify it.
+- **An order and its authorizations live 24 hours, not 7 days.** Where the
+  DNS-01 record is placed by hand, the client must answer within that time.
+- **`hortval uninstall --all` keeps the right to log on as a service**, which
+  other services may use. `hortval uninstall --rights` removes it.
 
-- **The audit signing key has to be handed over, and it rotates.** `hortval
-  audit keys` prints the keys of this installation and which one is in use;
-  `hortval audit verify -dir <directory> -trust <fingerprint>` is what somebody
-  checks a trail with, needing no database and no configuration.
-
-  The key rotates on its own within a month, and `hortval audit rotate-key` or
-  `hortval audit revoke-key` rotate it on demand. **Each rotation means handing
-  the new fingerprint over**: only the key the trail currently signs with opens
-  it, because a hand-over is signed by the key being replaced — so whoever held
-  a retired key could otherwise endorse a successor of their own. See
-  [The signing key](../administration/audit.md#the-signing-key).
-
-- **The audit trail now segments by default.** `audit.rotate.max-size-mb` was
-  `0` — one file growing without bound — and is now `50`. Nothing is deleted:
-  Hortval never evicts an audit segment, so the setting only decides where one
-  file ends and the next begins.
-
-  **What to check:** a collector or an archiver pointed at the file *name*
-  `audit.log` stops seeing new entries once the first segment closes. Point it at
-  the **directory** instead — closed segments sit beside the active file and are
-  immutable. An existing trail needs no migration, but it is no longer covered
-  by this version&#39;s check — see the line format below.
-
-  `max-size-mb: 0` still means no size-driven rotation, which now gives **one
-  segment per run** rather than one file for the installation's lifetime: a
-  segment carries its own closing record, so a start opens a fresh one instead
-  of appending. If you want one segment per day, restart the service daily.
-
-- **`hortval adcs check` asks the service account.** When the configuration
-  declares one, the probe runs under that account through the control service,
-  and the report names the identity it answered as. `--operator` probes as you
-  instead.
-
-  A certificate template grants Enroll to the identity the server runs as, not
-  to the account you type from — so a probe run as yourself could report a clean
-  setup the service will be denied:
-  [It asks the service account, not you](../configuration/adcs.md#it-asks-the-service-account-not-you).
-
-- **And it now checks that the account may actually enroll.** `hortval adcs
-  check` reads the certificate template's permissions and compares them with the
-  answering account's groups, expanded the way the CA expands them — so a grant
-  made to a group containing your service account's group counts. A **Deny**
-  entry refuses at any depth, whatever else grants it.
-
-  A template that does not let that account enroll is a `[FAIL]`, and the
-  command exits `1`: the server would ask for its certificate at boot and be
-  refused. Permissions that could not be read are `[??]` and change no exit
-  code. `hortval install` runs the same check before it arms the boot, so an
-  installation that cannot enroll does not come back as a broken service on
-  every restart.
-
-  What a pass does and does not promise:
-  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
-
-- **`hortval diag` is now the command to run**, because it is the one that checks
-  everything: the directories, the identity, the database, your configuration's
-  **rules** — not just that the file is readable — and your CA and certificate
-  template. It reports both halves, what you can do and what the service account
-  can, and comparing them is what identifies a missing right. It changes
-  nothing: the database is only read, and a write check removes the file it
-  creates. It does not go through the start, so it answers on a machine where
-  `serve` refuses to start. See [diag](../administration/diag.md).
-
-  The same checks run at **every start of the service**, under the account the
-  manager chose, before the server reaches your CA — so a cause is named rather
-  than a symptom. None of them refuses a start except a drift, which means "this
-  installation is not the one it claims to be".
-
-- **`service.adcs-preflight` says when `certutil.exe` may run.** Hortval reads
-  your CA and your template through it, on both ADCS connectors. `boot` is the
-  default and asks at every start; `on-demand` keeps it out of the diagnostic;
-  `never` stops it everywhere, including in `hortval adcs check`, which then
-  refuses with exit code **3** rather than reporting a pass nothing earned —
-  and `--force` probes once anyway, without editing the installed file.
-
-  `certutil.exe` is a watched binary on Windows and some endpoint-protection
-  products terminate it. If that is your situation, read
-  [when certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run)
-  — and the note there on scoping an exclusion by argument rather than by
-  binary, which keeps the protection you want.
+#### Only if you scripted Hortval
 
 - **Exit codes follow one table.** Every command returns `0` when it did what
   was asked, `1` when it refused before acting, `2` for a bad invocation, `3`
   when it refused and a flag overrides the refusal (a preview without
   `--confirm` included), and `4` when a step acted and a later one stopped.
   `5`–`7` and `69`–`72` mean what each command's help says. The `Exit codes:`
-  block of `hortval <command> -h` is authoritative: a script that tests a
-  specific code should read it again.
+  block of `hortval <command> -h` is authoritative. A script that treats any
+  non-zero exit as a failure keeps working.
 
-- **`workdir` may no longer be the directory holding the configuration.** The
-  service must be able to write its working directory and must not be able to
-  write the configuration it runs under, so one directory cannot be both. Put it
-  below instead — `workdir: "%CONFIGDIR%/workdir"`, which is what `hortval init`
-  writes.
-
-- **Three path keys name a DIRECTORY now, and the old names are refused.**
-  `audit.path` becomes `audit.dir`, `logs.file` becomes `logs.dir`, and
-  `database.path` becomes `database.dir`. The directory carries the permissions,
-  and every file written in it inherits them: the audit segments, `hortval.log`,
-  `db.sqlite`. The audit trail and the application log default beside the
-  configuration (`%CONFIGDIR%/audit`, `%CONFIGDIR%/logs`), outside the working
-  directory, which only the service account may open.
-
-  **A configuration carrying any of the three old keys will not load.** The binary
-  names the replacement and what to move. Nothing is moved for you: the audit log,
-  the application log and their dated segments stay where they are. A 0.9.5
-  trail is not checked by this release (see the signed trail above): keep it as
-  an archive, with the 0.9.5 binary to verify it. See
-  [Upgrading](../upgrading.md).
-
-- **An existing SQLite database stops the server until you move it.** The new
-  `database.dir` defaults to `<workdir>/db.sqlite` — a *directory* carrying the
-  name the file used to have. On an installation that never set `database.path`,
-  that name is already taken by the database file, so startup stops with
-  `db.sqlite exists and is not a directory`, rather than starting on a new, empty
-  database.
-
-  **The file inside keeps its name**, so nothing is renamed — move the three
-  files, directory and all:
-
-  ```powershell
-  cd <workdir>
-  New-Item -ItemType Directory moved
-  Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
-  Rename-Item moved db.sqlite
-  ```
-
-  Move **all three**, or the database reads as absent.
-
-- **`database.dsn` is no longer accepted for SQLite.** Use `database.dir`, which
-  names the directory holding the database; the file inside is always
-  `db.sqlite`. PostgreSQL and SQL Server keep `dsn` unchanged.
-
-  A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
-  `busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1`
-  and `10000`. The key was never documented for SQLite; a configuration carrying
-  it is now refused by `hortval validate` and at startup.
-
-- **`hortval migrate` exits 4, not 1, when a migration stops partway.** Exit 1
-  now means the run was refused *before* anything was applied and the schema is
-  untouched; exit 4 means part of the batch is in place and re-running finishes
-  it, already-applied migrations being skipped by version.
-
-  The two used to share exit 1, so a deployment script could not tell "nothing
-  happened" from "the schema is half migrated" — opposite situations, opposite
-  next moves. **If a script treats any non-zero exit of `hortval migrate` as a
-  failure, it keeps working.** If it branches on exit 1 specifically, it now
-  misses the partial case. `hortval migrate -h` lists every code the verb
-  returns.
-
-- **`boot.log` is gone.** Hortval used to write a file of that name in the work
-  directory for the messages produced before the configuration was read — on a
-  guessed path, before knowing whether the account could create it.
-
-  Those messages now go to the destination the operator named, and to the
-  Windows event log when running as a service. **If your monitoring or your
-  runbooks read `boot.log`, they read a file that is no longer written.** There
-  is no replacement path to point them at: read the configured log, or the event
-  log.
-
-- **A command is required: `hortval` on its own no longer starts the server.**
-  Neither does `hortval -f config.yml`. Both now print the short help and exit
-  `2`. Only `-h`, `-hh`, `help`, `-v` and `--version` answer without a command;
-  everything else needs one, and starting the server is `hortval serve -f
-  <config>`.
-
-  **Registered services and documented commands are unaffected**: a service
-  registration names `serve -f <config>`, and every command on this site is
-  written with its verb. If you have a wrapper script, a scheduled task or a
-  shell alias that relies on the implicit form, add `serve`.
-
-- **An argument a command does not take is now refused.** `hortval serve
-  config.yml` used to ignore the file it names and load another one — the
-  failure mode being a server running on a configuration nobody chose. It now
-  exits `2` and, when the argument looks like a path, says what you probably
-  meant: *did you mean `-f config.yml` ?*
-
-  Every command refuses its stray arguments, not just the three that used to.
-  The two that legitimately take one — `hortval license install <path>` and
-  `hortval license register <key>` — still do.
-
-- **`hortval -h` now shows one level, and `-hh` shows everything.** The top-level
-  help was 242 lines, the first fourteen of which explained where `-f` is
-  searched before a single command was named. It is now 32 lines: the commands
-  and what they do. `hortval -hh`, and `hortval help`, print everything below
-  them; `hortval <command> -h` prints that command's full help, which on a leaf
-  command is the same thing.
-
-  **If a script greps the top-level help, point it at `-hh`.** A command's own
-  `-h` is unchanged in kind and now also lists the options it accepts, derived
-  from the command itself rather than written beside it.
-
-- **Six situations return a different exit code.** Every verb's `-h` now ends
-  with an `Exit codes:` block listing what that verb returns, which is the
-  authoritative list.
+  <details>
+  <summary>The exit codes that changed</summary>
 
   | situation | was | now |
   |---|---|---|
+  | `hortval validate` refuses the configuration, or cannot find or read it | `2` | `1` |
+  | `hortval migrate` stopped partway; running it again finishes | `1` | `4` |
   | `hortval backup create --allow-incomplete` produced a backup whose integrity check failed | `2` | `7` |
+  | `hortval cold-start extend` or `hortval license force-grace` without `--confirm`: a preview, nothing written | `0` | `3` |
   | `hortval init -o <file>` where the file already exists | `1` | `3` |
-  | `hortval license install` / `refresh` where the licence verifies but its entitlements do not fit the running configuration | `1` | `3` |
-  | `hortval service eventlog` read the registration and the source is NOT there | `1` | `6` |
+  | `hortval license install` / `refresh`: the licence verifies, but its entitlements do not fit the configuration | `1` | `3` |
+  | `hortval service eventlog`: the event log source is not registered | `1` | `6` |
   | a Windows-only command naming a service it cannot open, or run on a host with no service manager | `2` | `1` |
-  | `hortval validate` on a configuration it refuses, cannot find or cannot read | `2` | `1` |
 
-  The first is the one a script is most likely to read: a backup produced but
-  suspect was indistinguishable from a forgotten `--output`. `7` means
-  *produced, and the product is suspect* — the file exists and may still be the
-  best available, so treat it neither as a clean backup nor as none. See
-  [Backup and restore](../administration/backup.md).
+  </details>
 
-  The next two move a refusal **an explicit flag overrides** onto `3`, which is
-  what that code means across the product: `--force` in both cases. They
-  previously shared `1` with refusals no flag fixes — an output path that cannot
-  be written at all, a licence file that does not verify — so a script could not
-  tell "pass `--force` if you meant it" from "something is actually wrong".
-
-  `hortval service eventlog` is the probe you run before deciding to register
-  the event log source, and its `1` could not be told apart from "the registry
-  could not be read". It now answers `6` — *the thing reported on is not
-  there* — which is what `hortval status` returns for a service that is not
-  running. `1` keeps its meaning: the question could not be answered.
-
-  The last two narrow `2` to its one meaning, a malformed command line. A
-  well-formed command whose target does not exist on this host is a refusal
-  before acting, with nothing touched, and that is `1`. For `validate`, `1` is
-  the verdict "this configuration is not usable", whatever the reason; a script
-  checking a configuration before an upgrade reads `1`, not `2`.
-
-  **A script that treats any non-zero exit as a failure keeps working.** One
-  that branches on a specific value should check these six.
-
-- **Two DNS profile settings that could never validate anything now stop the
-  server.** `hortval validate` and the start refuse `mode: remote` (and any mode
-  other than `local`), and `authoritative: true` without `dns-server`:
-
-  ```
-  dns-validation profile "default": mode remote is not available in this release — every validation of this profile would fail. Remove mode (local is the default) and list the zone's servers in dns-server, or remove the profile
-  ```
-
-  **What to do:** remove `mode`, or list the zone's servers in `dns-server`; for
-  `authoritative: true`, list the zone's authoritative servers in `dns-server`.
-
-- **A policy whose `max-san` exceeds a per-account limit stops the server.**
-  `hortval validate` and the start refuse an issuance policy whose `max-san` is
-  above `rate-limiting.pending-authorizations.max` or
-  `rate-limiting.order-creation.san-budget-per-account-per-hour`, when that limit
-  is enabled — such an order was refused every time:
-
-  ```
-  issuance policy "corp-server" accepts up to 50 names per order, but rate-limiting.pending-authorizations.max is 30: an order of more than 30 names would be refused every time. Raise rate-limiting.pending-authorizations.max to at least 50, or lower the policy's max-san
-  ```
-
-  **Who is affected:** a configuration copied from the full example of earlier
-  versions, which set `max-san: 50` with `max: 30`. **What to do:** raise the
-  limit the message names, or remove the `rate-limiting` keys you did not mean
-  to set — the new defaults fit any `max-san` up to 300. Run
-  `hortval validate -f <config>` before upgrading.
-
-- **An order and its authorizations live 24 hours, not 7 days.** Where the
-  DNS-01 record is placed by hand, place it and let the client answer within 24
-  hours; after that, start again with a new order and a new value.
-
-- **A certificate whose usages are not exactly those the authority issues is
-  refused**, and its authority is blocked. By default the authority issues Server
-  Authentication alone, so a template that adds Client Authentication, or any
-  other usage, now stops issuance. **What to do:** run `hortval adcs check`
-  before upgrading. A `[!!]` names the template setting to change; if the template
-  is right, declare its usages in the authority's `issued-certificate.eku`. See
-  [Fix the cause, then unlock](../administration/authority.md#fix-the-cause-then-unlock).
-
-- **Any Purpose and Certificate Request Agent can no longer be listed.**
-  `hortval validate` and the start refuse them in `csr.allowed-extra-eku` and in
-  `issued-certificate.eku`:
-
-  ```
-  issuance policy "default": csr.allowed-extra-eku: "anyPurpose" is Any Purpose (2.5.29.37.0), which stands for every usage and would cancel this list: name the usages you mean instead
-  ```
-
-  **What to do:** remove them, and name the usages your clients need.
-
-- **`server.max-body-bytes` below `524288` is refused** by `hortval validate`
-  and the start:
-
-  ```
-  server.max-body-bytes: 524287 is below the 524288 floor — a request carrying a large signature, a post-quantum one for instance, would be refused. Omit the key to get the 1048576 default, or set a value of at least 524288
-  ```
-
-  **What to do:** remove the key, or set it to at least `524288`.
-
-- **`hortval uninstall --all` keeps the right to log on as a service.** Other
-  services may run under the same account. **What to do:** remove the right with
-  `hortval uninstall --rights`, or with `--rights --account <account>` once the
-  configuration is gone.
+- **A command is required.** `hortval` on its own, or `hortval -f config.yml`,
+  no longer starts the server: it prints the short help and exits `2`. Start it
+  with `hortval serve -f <config>`, as the registered services do.
+- **An argument a command does not take is refused**, with exit `2`.
+  `hortval serve config.yml` answers *did you mean `-f config.yml` ?*
+- **`hortval -h` lists the commands; `hortval -hh` prints everything.** A script
+  reading the full top-level help should call `-hh`.
+- **`boot.log` is no longer written.** Read the configured log, or the Windows
+  event log when Hortval runs as a service.
+- **Audit lines changed format.** `schema` is `"2"`, `mac` became `sig`,
+  `prev_mac` became `prev`, and each line carries `server_id`. A parser reading
+  the old fields must read the new ones.
+- **The audit trail is cut into 50 MB segments by default**
+  (`audit.rotate.max-size-mb` was `0`). A collector watching the file
+  `audit.log` should watch its directory: closed segments sit beside it.
 
 ## v0.9.5.1 - 2026-10-09
 
