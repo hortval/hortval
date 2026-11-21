@@ -1,6 +1,8 @@
 ---
 sidebar_position: 11
-title: Workers
+title: "Workers: Sizing and Tuning the Background Job Engine"
+sidebar_label: "Workers"
+description: "The workers section sizes the job engine that validates challenges and issues certificates in the background, and sets its leases, polling and shutdown."
 ---
 
 # Workers
@@ -27,7 +29,7 @@ workers:
 
 | Field | Default | Description |
 |---|---|---|
-| `worker-id` | `worker` | Unique identifier for this worker instance. Useful in multi-node deployments. |
+| `worker-id` | `worker` | Unique identifier for this worker instance. Set a different one on each host of an Active / Passive pair to tell them apart in the logs. |
 | `workers` | `16` | Number of concurrent worker goroutines. Goroutines are essentially free in Go (~2 KB stack each), so the default is generous; raise it further only if you observe the queue backed up. |
 | `lease` | `30s` | How long a worker holds a job lock. If processing takes longer, the lease is renewed automatically. |
 | `idle-min` | `50ms` | Minimum polling interval when the queue is empty. |
@@ -35,7 +37,7 @@ workers:
 | `base-backoff` | `1s` | Initial backoff on job failure. |
 | `max-backoff` | `2m` | Maximum backoff after repeated failures. |
 | `queue-size` | value of `workers` | In-memory job queue buffer size. |
-| `drain-timeout` | `30s` | Maximum graceful-stop wait time for in-flight jobs before forced worker cancellation. Must be ≥ `server.shutdown-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
+| `drain-timeout` | `30s` | Maximum graceful-stop wait time for in-flight jobs before forced worker cancellation. It runs in parallel with `server.shutdown-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
 | `max-job-duration` | `lease × 10` (i.e. `5m` at default lease) | Hard cap on a single handler invocation (one `Submit` or one `Check`, **not** the total job lifetime — polling jobs run their handler many times). When it elapses, the handler's context is cancelled (the deadline propagates through every ctx-aware network/command call), the heartbeat stops renewing the lease, and the job is requeued or failed depending on `max-attempts`. It is a wedge-recovery backstop for a handler stuck on a dead socket or deadlocked syscall, **not** a per-job SLA — keep it well above the longest legitimate invocation. Must exceed `lease`. Set to a negative value to disable. |
 
 ## How the Job Engine Works
@@ -68,34 +70,35 @@ platform default, which is far shorter than the drain budget of a typical
 installation: the drain is then cut part of the way through, and Windows does not
 log the termination.
 
-`hortval install` sets it for you, from the `drain-timeout` in the configuration
-it installs, plus a margin for the final flush and process exit. It never
-*lowers* a window that is already wider than needed — that value may belong to an
-administrator, or to another product on the same host.
+`hortval install` sets it for you, from the configuration it installs: the
+longer of `server.shutdown-timeout` and `drain-timeout` + 5 s, plus 10 s for the
+final flush and process exit — 45 s with the defaults (see
+[Graceful shutdown → The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window)).
+It never *lowers* a window that is already wider than needed — that value may
+belong to an administrator, or to another product on the same host.
 
-:::warning Raising `drain-timeout` later does not change the shutdown window
+:::warning Raising a timeout later does not change the shutdown window
 The preshutdown timeout is written into the service's registration, once. Editing
-`workers.drain-timeout` in `config.yml` changes what Hortval allows itself at the
-next restart, and changes **nothing** about how long Windows waits. Until the
-registration is updated, a machine shutdown still cuts the drain at the old
-window.
+`workers.drain-timeout` or `server.shutdown-timeout` in `config.yml` changes what
+Hortval allows itself at the next restart, and changes **nothing** about how long
+Windows waits. Until the registration is updated, a machine shutdown still cuts
+the drain at the old window.
 
-After changing `workers.drain-timeout`, realign the window from an elevated
-console:
+After changing either, realign the window from an elevated console:
 
 ```powershell
-hortval service preshutdown -f C:\ProgramData\hortval\config.yml --set
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown --set
 ```
 
-It reads the new budget from that configuration, names the service the
-configuration names, and computes the margin itself — there is nothing to type
+It reads the new budget from the installed configuration, names the service it
+names, and computes the margin itself — there is nothing to type
 twice and nothing to work out.
 
 Without `--set` it reads and changes nothing, which is also how you learn what
 the default is on a given machine:
 
 ```powershell
-hortval service preshutdown -f C:\ProgramData\hortval\config.yml
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown
 ```
 :::
 
@@ -116,8 +119,7 @@ The default settings (16 workers, 1s–2m backoff) work well for most deployment
 
 - **High certificate volume**: increase `workers` and `queue-size`
 - **Slow ADCS**: increase `max-backoff` and `lease` to tolerate longer processing times
-- **Multi-node**: set a unique `worker-id` per instance to distinguish workers in logs
-- **Many idle instances against a shared database (HA)**: raise `idle-max` to `1s`–`2s` to reduce the steady-state read load on the shared database. The defaults are tuned for a single-instance deployment, where the per-poll cost is negligible and tight polling keeps certificate-issuance latency low.
+- **Active / Passive pair**: set a unique `worker-id` on each host to tell them apart in the logs
 
 ## Tuning Relationships
 
@@ -125,17 +127,9 @@ The default settings (16 workers, 1s–2m backoff) work well for most deployment
 - Keep `lease` long enough to avoid premature reclaim during transient slowdowns, while still allowing acceptable post-crash recovery time.
 - In orchestrators, configure termination grace period to be greater than both `server.shutdown-timeout` and `workers.drain-timeout` (plus margin).
 
-## Multi-node Deployments
+## Two hosts, one database
 
-Running multiple Hortval instances against the same database is supported (PostgreSQL, SQL Server). Each instance competes for job leases — only one instance processes each job. Set `worker-id` to a unique value per instance:
-
-```yaml
-# Node 1
-workers:
-  worker-id: "worker-node1"
-```
-```yaml
-# Node 2
-workers:
-  worker-id: "worker-node2"
-```
+Running two Hortval instances concurrently against the same database
+(Active / Active) is **not supported**. Two hosts can share a PostgreSQL or SQL
+Server database as a cold Active / Passive pair, with only one instance running
+at a time — see [Deployment topology](../administration/deployment-topology.md).

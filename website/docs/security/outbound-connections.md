@@ -1,21 +1,30 @@
 ---
 sidebar_position: 4
-title: Outbound connections & licensing
+title: "Outbound Connections, Licensing and Offline Mode"
+sidebar_label: "Outbound connections & licensing"
+description: "The only connection Hortval makes outside your network goes to its licensing service. See why, what is exchanged, and how offline mode turns it off."
 ---
 
 # Outbound connections & licensing
 
 Hortval is designed to run inside hardened, segmented networks — often right
 next to your CA. Security teams rightly audit everything that leaves such a
-host. This page explains the **only** network connection Hortval makes, **why**
-it exists, and **how to turn it off entirely**.
+host. This page explains the **only** connection Hortval makes outside your own
+infrastructure, **why** it exists, and **how to turn it off entirely**.
+
+Inside your network Hortval talks to what its configuration names: the CA, the
+database, the DNS servers of its validation profiles, and the hosts it validates
+(HTTP-01 on port 80, TLS-ALPN-01 on port 443).
 
 Short version:
 
-- In **online mode** (default), the binary's only outbound destination is
-  Hortval's licensing backend (HTTPS, on `api.hortval.com`). Nothing else.
-- In **offline mode** (`license: offline: true`), the binary makes **zero**
-  outbound connections. It is fully air-gappable.
+- In **online mode** (default), the binary's only destination outside your
+  network is Hortval's licensing backend (HTTPS, on `api.hortval.com`).
+- In **offline mode** (`license.offline: true`), it makes none. It is fully
+  air-gappable.
+- The one exception is a server certificate obtained from Let's Encrypt
+  (`tls-certificate-manager` bundle in `mode: letsencrypt`), which talks to
+  Let's Encrypt by design — see [TLS certificate manager](../configuration/tls.md).
 - It **never** sends your certificates, private keys, the domain names you
   issue for, your ACME accounts, your DNS configuration, or your audit log.
 
@@ -61,6 +70,7 @@ configuration against your plan:
 **What identifies the licence** — none of it describes your network:
 
 - the licence key and the installation key;
+- the issue date and the fingerprint of the licence it holds;
 - the plan the instance is running under;
 - the running binary version.
 
@@ -86,20 +96,20 @@ license:
 ```
 
 With `offline: true` the binary builds no licensing client at all: no polling,
-registration, renewal, or revocation check, in any boot mode. **Zero outbound
-connections** — the mode for air-gapped or strictly segmented deployments.
+registration, renewal, or revocation check, in any boot mode. Nothing leaves
+your network — the mode for air-gapped or strictly segmented deployments.
 
 Trade-offs you accept offline:
 
-- You install the license yourself: `hortval license install <file.lic>`
-  (delivered out-of-band).
+- You install the license yourself, from a `.lic` file delivered out-of-band:
+  `hortval license install <path-to-lic>`.
 - No automatic renewal or **plan-upgrade pickup** — apply a new `.lic` manually.
 - No portal-driven revocation/retirement of the instance.
 
 ## Verifying it yourself
 
 The surface is small and deterministic, so you can confirm it: point a network
-monitor at the host — in online mode you see only HTTPS to `api.hortval.com`; in
-offline mode, nothing at all. The binary is reproducible and its dependencies
-are published — see [Dependencies & SBOM](./dependencies.md) and
+monitor at the host — outside your own network, in online mode you see only
+HTTPS to `api.hortval.com`; in offline mode, nothing at all. The binary's
+dependencies are published — see [Dependencies & SBOM](./dependencies.md) and
 [Verifying release binaries](./verifying-binaries.md).

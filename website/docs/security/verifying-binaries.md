@@ -1,17 +1,22 @@
 ---
 sidebar_position: 3
-title: Verifying release binaries
+title: "Verifying Release Binaries: Authenticode and SHA-256"
+sidebar_label: "Verifying release binaries"
+description: "Before running a Hortval download, check its Authenticode signature and publisher on Windows and its SHA256SUMS line, then clear the SmartScreen prompt."
 ---
 
 # Verifying release binaries
 
-Every Hortval release ships three platform binaries (Linux amd64, macOS arm64, Windows amd64) and a `SHA256SUMS` file:
+Every Hortval release ships these files:
 
 | File | Purpose |
 |---|---|
-| `SHA256SUMS` | One SHA-256 hash per binary, one line each. |
+| `hortval-vX.Y.Z-linux-amd64`, `hortval-vX.Y.Z-darwin-arm64`, `hortval-vX.Y.Z-windows-amd64.exe` | the three platform binaries |
+| `<binary>.cdx.json`, one per binary | its SBOM, in CycloneDX JSON, read from that binary: the modules it actually contains — see [Dependencies & SBOM](dependencies.md) |
+| `THIRD-PARTY-NOTICES.txt` | the copyright notices and licence texts of the third-party code inside the binaries |
+| `SHA256SUMS` | one SHA-256 line for each of the seven files above |
 
-`SHA256SUMS` covers **integrity** — it lets you detect a corrupted download or a tampered binary if the `SHA256SUMS` file you used was the one published on the official release page.
+`SHA256SUMS` covers **integrity** — it lets you detect a corrupted download or a tampered file if the `SHA256SUMS` file you used was the one published on the official release page. It is computed after the Windows binary is signed, so it matches the signed file you download.
 
 ## Authenticity — Windows, from v0.9.5
 
@@ -25,12 +30,20 @@ Check it before running anything — on every install, including binaries that
 reached you through an internal mirror or a deployment tool:
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 `Status` must read `Valid`, and the signer must be **SAFE PIC TECHNOLOGIES**. A
 `NotSigned` or `HashMismatch` means the file is not the one that was published —
 re-download it.
+
+`TimeStamperCertificate` must not be empty: without it the signature would stop
+verifying within days, when the signing certificate expires.
+
+Both certificates show an expiry date — a few days for the signer, about a year
+for the timestamp — and **neither of them ends the signature**. The check asks
+whether each one was valid when it was used, which is what the timestamp
+proves.
 
 :::caution Signed does not mean SmartScreen goes away
 It still appears. What changes is that the dialog now shows the **publisher's
@@ -98,7 +111,7 @@ anything once you have checked the signature, so check it first.
 **1. Verify the signature** (this is the actual control):
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 `Status` must be `Valid` and the signer **SAFE PIC TECHNOLOGIES**. If it is
@@ -140,7 +153,7 @@ That is the case where verifying matters *most*, not least. An internal channel
 is precisely where a substituted binary travels without ever meeting a warning,
 and the silence reads exactly like an approval.
 
-Hortval runs on a host that enrols certificates against your CA. Treat its
+Hortval runs on a host that enrolls certificates against your CA. Treat its
 binary the way you treat anything else you put on a Tier-0 machine: check the
 signature every time, whatever it arrived through.
 :::
@@ -157,21 +170,20 @@ than a detached signature nobody downloads.
 
 ## Verifying a downloaded release
 
-After downloading the three binaries and `SHA256SUMS` into the same directory:
+After downloading the release files and `SHA256SUMS` into the same directory:
 
 ```bash
 sha256sum -c SHA256SUMS
 ```
 
-Expected output:
+Each file present answers `OK`. If you downloaded only some of them, add
+`--ignore-missing` so the absent ones are not reported:
 
-```
-hortval-vX.Y.Z-linux-amd64: OK
-hortval-vX.Y.Z-darwin-arm64: OK
-hortval-vX.Y.Z-windows-amd64.exe: OK
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-If any line says `FAILED`, do not run the corresponding binary — re-download it from the official Releases page.
+If any line says `FAILED`, do not use that file — re-download it from the official Releases page.
 
 ### Windows users without sha256sum
 

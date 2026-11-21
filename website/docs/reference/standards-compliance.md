@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Standards & RFC support
+title: "ACME Protocol Standards and RFC Compliance"
+sidebar_label: "Standards & RFC support"
+description: "Which parts of RFC 8555 (ACME), RFC 9773 (ARI) and RFC 5280 (X.509) Hortval supports, which are partial and which are planned, for audits and client choice."
 ---
 
 # Standards & RFC support
@@ -16,6 +18,7 @@ Hortval implements the IETF ACME family of standards. This page documents which 
 | Account create / contact update / key change / deactivate | §7.3 | ✅ |
 | `newOrder` and order state machine | §7.4 | ✅ |
 | Authorization + challenge dispatch (HTTP-01, DNS-01, TLS-ALPN-01) | §7.5, §8 | ✅ |
+| Authorization deactivation (`{"status":"deactivated"}` on a `pending` or `valid` authorization) | §7.5.2 | ✅ its order, if `pending` or `ready`, goes `invalid`; refused with `400 malformed` while the order is `processing`. A deactivated authorization never serves an issuance |
 | `finalize` + CSR validation | §7.4 | ✅ |
 | `revoke-cert` signed with the account key (`kid`) or the certificate key (`jwk`) | §7.6 | ✅ (propagates to the ADCS CA — see notes) |
 | Wildcard issuance (`*.zone`, mixed `zone + *.zone` in one order) | §7.1.4, §8.4 | ✅ |
@@ -24,12 +27,13 @@ Hortval implements the IETF ACME family of standards. This page documents which 
 
 ### Known limitations
 
-#### ADCS revocation propagation (shipped in 0.9.3)
+#### ADCS revocation propagation
 
-Since **0.9.3**, `POST /acme/revoke-cert` propagates to the backing ADCS CA — the certificate is revoked on the CA itself, not only in Hortval's database. Two things to know:
+`POST /acme/revoke-cert` propagates to the backing ADCS CA — the certificate is revoked on the CA itself, not only in Hortval's database. Three things to know:
 
-- Revoking on the CA requires the **Certificate Manager** role on the ADCS service account — a higher privilege than enrollment. If the account only holds enrollment rights (or the deployment is air-gapped), turn propagation off per authority with `disable-ca-revocation: true`; revocation then stays server-side only, as before.
-- Propagation to the CA is immediate, but a client validating chain status still sees the certificate as valid until the CA **publishes its next CRL** (or its OCSP responder refreshes). That cadence is governed by your ADCS CRL publication schedule, not by Hortval.
+- Revoking on the CA requires the **Certificate Manager** role on the ADCS service account — a higher privilege than enrollment. If the account only holds enrollment rights, turn propagation off per authority with `disable-ca-revocation: true`; revocation then stays in Hortval's database only, and the certificate stays valid at the CA. See [Authorities → Revocation](../configuration/authorities.md#revocation).
+- The client gets its `200` at once; Hortval publishes to the CA in the background and tries again on failure.
+- A client validating chain status still sees the certificate as valid until the CA **publishes its next CRL** (or its OCSP responder refreshes). That cadence is governed by your ADCS CRL publication schedule, not by Hortval.
 
 #### External Account Binding (EAB) — planned for v2.0
 
@@ -37,34 +41,35 @@ EAB lets you bind a new ACME account to an out-of-band identity (HMAC key shared
 
 ## RFC 9773 — ACME Renewal Information (ARI)
 
-**Status**: Partial — read-only ARI is supported, the `replaces` hint is silently accepted.
+**Status**: Partial — the renewal window is served; the `replaces` field of `newOrder` is accepted and not acted upon.
 
 | Feature | RFC § | Status |
 |---|---|---|
 | `renewalInfo` directory entry | §3 | ✅ |
-| `GET /acme/renewal-info/<certID>` with suggested window + `Retry-After` | §4 | ✅ |
+| `GET /acme/renewal-info/<certID>` with suggested window + `Retry-After` | §4 | ✅ a revoked certificate gets a window that is already open; an unknown certID gets `404` |
 | `newOrder.replaces` validation + persistence + `renewalInfo` window collapse on the replaced cert | §5 | 🟡 field accepted silently — full semantics planned for v1.1 |
 
 ### Known limitations
 
 #### `replaces` semantics (planned for v1.1)
 
-ARI-aware clients (recent lego, certbot) can send `newOrder.replaces` without seeing a `400 malformed` — Hortval accepts the field. However the server does not yet:
+A client that sends `newOrder.replaces` gets no `400 malformed`: Hortval accepts the field. It does not:
 
-- Reject duplicate `replaces` with `409 alreadyReplaced`.
-- Persist the `old_cert → new_cert` link.
-- Collapse the replaced certificate's `renewalInfo` window to force renewal of other clients holding the old cert.
-
-In a single-instance deployment this is invisible. In multi-instance or HA deployments the full ARI benefit is reduced until the semantics ship.
+- reject a second `replaces` of the same certificate with `409 alreadyReplaced`;
+- record which certificate replaced which;
+- close the replaced certificate's renewal window for other clients holding it.
 
 ## RFC 5280 — X.509 certificates
 
 **Status**: Supported.
 
-- Issued certificates carry the **Subject Alternative Name** extension only, with DNS names from the validated authorizations.
-- The **Subject Common Name** field is intentionally left empty. This follows the CA/Browser Forum baseline since 2019: modern TLS clients (Chrome, Firefox, Go ≥ 1.15, Java ≥ 11) validate against SAN, not CN. Legacy clients that still require a CN-based match may need adjustment.
-- **Extended Key Usage**: `serverAuth` only. `clientAuth`, `codeSigning`, `anyPurpose` and other EKUs are never set, even if requested by the client's CSR. Certificates issued by Hortval are TLS server certificates — never reusable for AD authentication, SMB signing, or other server-side roles. The strict EKU policy can be relaxed per-policy via `csr.allowed-extra-eku` if a specific client (e.g. acme.sh) declares additional EKUs in its CSR.
-- **Signature algorithms**: configurable allow-list per policy, default minimum RSA 3072-bit, ECDSA P-256 and above.
+Hortval checks the certificate **request** (the CSR) before it reaches the CA. What the issued certificate contains is decided by the ADCS template: see [Certificate model](../security/certificate-model.md).
+
+- **Names**: DNS names only, in the Subject Alternative Name, each one covered by a validated authorization. IP addresses, e-mail addresses, UPNs and URIs are refused.
+- **Subject**: a Common Name at most, and it must be one of the validated DNS names. Any other subject attribute (O, OU, C…) is refused.
+- **Extensions**: Subject Alternative Name and Extended Key Usage only; any other extension is refused.
+- **Extended Key Usage**: `serverAuth` only. A CSR asking for another usage (`clientAuth`, `codeSigning`…) is refused, unless the policy lists it in `csr.allowed-extra-eku`. Any Purpose and Certificate Request Agent are refused whatever the policy says.
+- **Keys and signature algorithms**: an allow-list per policy or per authority; by default RSA of at least 3072 bits, ECDSA on P-256 or P-384, and Ed25519. Which of them the CA signs is decided by its template.
 
 ## Regulatory compliance
 
@@ -72,4 +77,4 @@ This page covers protocol standards. For where Hortval stands against the **EU C
 
 ## Roadmap
 
-The remaining gaps on this page are tracked in the [public roadmap](../intro/roadmap.md) and target the next minor releases. Subscribe now (Pro, Enterprise) to lock the price while features ship progressively.
+The remaining gaps on this page are tracked in the [public roadmap](../intro/roadmap.md).

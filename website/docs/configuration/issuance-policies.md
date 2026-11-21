@@ -1,9 +1,11 @@
 ---
 sidebar_position: 4
-title: Issuance Policies
+title: "Issuance Policies: Allowed DNS Names, Keys and EKUs"
+sidebar_label: "Issuance policies"
+description: "An issuance policy tells Hortval which DNS names a client may request, which keys and signatures it may use, and which extended key usages its CSR may carry."
 ---
 
-# Issuance Policies
+# Issuance policies
 
 Issuance policies define **which certificate requests Hortval will accept** and what constraints apply. Every order is evaluated against an issuance policy before any certificate is issued.
 
@@ -26,7 +28,6 @@ issuance-policies:
         - "RSA-SHA512"
         - "ECDSA-SHA256"
         - "ECDSA-SHA384"
-        - "ECDSA-SHA512"
         - "ED25519"
       min-rsa-bits: 3072
       allowed-ec-curves:
@@ -42,8 +43,9 @@ issuance-policies:
 | `dns-validation-profile` | Conditional | Profile to use for challenge validation. Required if more than one profile exists. |
 | `dns.allow` | Yes | DNS scope rules (see below). Must not be empty. |
 | `dns.deny` | No | DNS names to explicitly reject |
+| `max-san` | No | Maximum DNS SAN entries in one order. Default: `100`. `0` takes the default; a negative value is refused. It may not exceed `rate-limiting.pending-authorizations.max` nor `rate-limiting.order-creation.san-budget-per-account-per-hour` — see [Limits and the largest order](./rate-limiting.md#limits-and-the-largest-order). |
 | `signature.allowed-algorithms` | No | Allowed signing algorithms. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
-| `signature.min-rsa-bits` | No | Minimum RSA key size. Default: `3072`. Floor: `2048`. |
+| `signature.min-rsa-bits` | No | Minimum RSA size of the key in the CSR. Default: `3072`. Floor: `2048`. It does not apply to the ACME account key: an RSA account key is accepted from 2048 to 8192 bits, whatever this setting. |
 | `signature.allowed-ec-curves` | No | Allowed EC curves. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
 
 ## DNS Scope Rules
@@ -123,6 +125,9 @@ To accept additional EKU values, opt in per policy:
 ```yaml
 issuance-policies:
   - name: lab-server
+    dns:
+      allow:
+        - ".corp.internal/3"
     csr:
       allowed-extra-eku:
         - clientAuth
@@ -130,19 +135,60 @@ issuance-policies:
         # - emailProtection
         # - timeStamping
         # - ocspSigning
-        # - anyPurpose
         # - "1.3.6.1.4.1.311.10.3.4"   # raw OID also accepted
 ```
 
-`serverAuth` is implicit and does not need to be listed.
+`serverAuth` is implicit and does not need to be listed. Any Purpose and
+Certificate Request Agent cannot be listed; `hortval validate` refuses them:
+
+```
+issuance policy "default": csr.allowed-extra-eku: "anyPurpose" is Any Purpose (2.5.29.37.0), which stands for every usage and would cancel this list: name the usages you mean instead
+```
 
 :::warning Security
-Adding entries to `allowed-extra-eku` lets ACME clients request certificates with non-server-TLS purposes through that policy. Whether the issued certificate actually carries those EKUs depends on the back-end CA template:
+Adding entries to `allowed-extra-eku` lets ACME clients **request** certificates
+with other purposes through that policy. What the issued certificate carries is
+decided by the ADCS template: its EKU comes from the template's
+*Extensions → Application Policies*, whatever the CSR asks and whatever the
+*Subject Name* setting. On a template set to *Supply in the request* whose
+Application Policies list Server Authentication only, a CSR asking for
+`serverAuth` and `clientAuth` — accepted by a policy listing `clientAuth` — came
+back with:
 
-- **ADCS templates configured as "Build from this Active Directory information"** ignore the CSR's EKU and apply the template's own. Adding entries here has no effect on the issued cert.
-- **ADCS templates configured as "Supply in the request"** honor the CSR's EKU. The issued cert will carry whatever the CSR asked for, as long as the template permits it.
+```
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+```
 
-Only loosen this for policies whose authority you trust to enforce purpose constraints — e.g. a dedicated code-signing authority + template + audit trail. For the typical "Web Server" use case, leave it empty.
+And a template whose Application Policies list more puts them in **every**
+certificate. With Server Authentication and Client Authentication in the
+template, certbot — whose CSR asks for no EKU at all — got both:
+
+```
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication, TLS Web Client Authentication
+```
+
+Hortval's policy filters the request; the template returns what it is
+configured to return, and Hortval cannot remove a purpose the template grants.
+A certificate once issued exists at the CA until it is revoked there. Keep the
+template's Application Policies to **Server Authentication** only — see
+[Templates that work](./adcs-templates.md#creating-a-template). The risk below
+exists when the **template** lists more.
+
+Each extra purpose the template grants reopens part of an ADCS attack path. *Client Authentication*
+and *Smartcard Logon* make the certificate one that authenticates; *Any Purpose*
+makes it usable for anything, enrollment agent included (ESC1, ESC2 — see
+[Certificate model](../security/certificate-model.md#esc1--enrollee-supplied-subject-for-client-authentication)).
+Hortval keeps the subject to the validated DNS names and refuses UPN and e-mail
+SANs, which closes the direct way of impersonating a user; a client-authentication
+certificate on a DNS name can still authenticate wherever certificates are mapped
+by DNS name.
+
+Only loosen this for a client that needs it, on a policy restricted to that
+client's names, whose authority you trust to enforce purpose constraints — e.g. a
+dedicated authority + template + audit trail. For the typical "Web Server" use
+case, leave it empty.
 :::
 
 ### Note on `clientAuth` and the CA/B Forum baseline
@@ -153,16 +199,14 @@ The CA/B Forum's TLS Baseline Requirements **forbid this combination from June 2
 
 Two practical positions:
 
-1. **Strict (recommended for new deployments)**: leave `allowed-extra-eku` empty. Use lego or certbot, which emit `serverAuth` only by default. acme.sh works after a one-line override of its OpenSSL template.
+1. **Strict (recommended for new deployments)**: leave `allowed-extra-eku` empty. lego, certbot and Caddy ask for no `clientAuth`; run acme.sh with `--extended-key-usage serverAuth` (see [acme.sh](../clients/acme-sh.md)).
 2. **Pragmatic (existing acme.sh fleet)**: add `clientAuth` to `allowed-extra-eku` so existing scripts keep working, and plan a migration once the fleet has moved off acme.sh's default template.
 
-:::tip On a "build from AD information" template, the pragmatic path costs nothing
+:::tip When the template grants Server Authentication only, the pragmatic path costs nothing
 The two positions above are usually presented as a trade-off, and on ADCS with a
-template that builds the EKU itself, it is not one: acme.sh **asks** for
-`clientAuth`, the CA **does not grant it**, and acme.sh **does not care**.
-
-Verified 2026-08-21 against a lab ADCS. The CSR carried
-`serverAuth + clientAuth`; the issued certificate came back with:
+template whose *Application Policies* list Server Authentication only, it is not
+one: acme.sh **asks** for `clientAuth`, the CA **does not grant it**, and acme.sh
+**does not care**. A CSR carrying `serverAuth + clientAuth` comes back with:
 
 ```
 Application Policies
@@ -170,15 +214,15 @@ Application Policies
 ```
 
 `Origin=Policy` means the value came from the template, not from the request.
-acme.sh accepted that certificate and completed normally.
+acme.sh accepted that certificate and completed normally. This holds whatever
+the template's *Subject Name* setting — including *Supply in the request*.
 
-So `allowed-extra-eku: [clientAuth]` decides only whether **Hortval** refuses the
-request; it does not decide what the certificate contains. With such a template
-you satisfy the CA/B Forum posture — no `clientAuth` is ever issued — while
-existing acme.sh clients keep working unchanged.
-
-This does **not** hold on a "supply in the request" template, where the CSR's EKU
-is honored. There, the two positions are a real trade-off again.
+So listing `clientAuth` under `allowed-extra-eku` decides only whether **Hortval**
+refuses the request; it does not decide what the certificate contains. With such
+a template you satisfy the CA/B Forum posture — no `clientAuth` is ever issued —
+while existing acme.sh clients keep working unchanged. The trade-off is real
+again only on a template whose Application Policies include Client
+Authentication.
 :::
 
 ## Signature Defaults
@@ -223,13 +267,14 @@ makes that entry unusable.
 | Configuration | RSA | P-256 | P-384 | P-521 | Ed25519 |
 |---|:--:|:--:|:--:|:--:|:--:|
 | no `signature` block | ✅ | ✅ | ✅ | ❌ | ✅ |
-| `allowed-ec-curves: ["P-521"]` only | ✅ | ❌ | ❌ | ❌ | ✅ |
-| `allowed-algorithms: ["ECDSA-SHA512"]` only | ❌ | ❌ | ❌ | ❌ | ❌ |
 | both, `P-521` / `ECDSA-SHA512` only | ❌ | ❌ | ❌ | ✅ | ❌ |
 | every algorithm **and** every curve listed | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-Row 2 is the common trap: adding `P-521` on its own loses P-256 and P-384 (rule 1)
-**and** does not enable P-521 (rule 2). To add a curve, write both lists in full:
+A curve listed without its algorithm, or an algorithm without its curve, is
+refused by `hortval validate` and at startup. The common trap is
+`allowed-ec-curves: ["P-521"]` alone: it drops P-256 and P-384 (rule 1) and
+P-521 lacks `ECDSA-SHA512` (rule 2), so the configuration is refused. To add a
+curve, write both lists in full:
 
 ```yaml
 signature:
@@ -248,7 +293,7 @@ signature:
 ```
 
 :::tip Hortval tells you before your clients do
-Any entry you wrote that cannot take effect is reported at startup **and** by
+Any entry you wrote that cannot take effect is refused at startup **and** by
 `hortval validate`, naming the policy and what to add:
 
 ```
@@ -259,8 +304,7 @@ allowed-algorithms, or drop the curve
 ```
 
 Startup also logs the rules in force for each policy, so you can check what a
-narrowed configuration ended up accepting. A policy that can issue **nothing** is
-refused outright at startup rather than failing every order at finalize.
+narrowed configuration ended up accepting.
 :::
 
 ## Multiple Policies
@@ -283,3 +327,13 @@ issuance-policies:
 ```
 
 When multiple policies exist, you must define explicit [policy bindings](./policy-bindings.md).
+
+### Which policy an order uses
+
+When an order is created, Hortval tries the policies in the order they are
+written and keeps the first whose DNS rules accept every name of the order and
+one of whose authorities accepts it. That policy is recorded on the order.
+
+At finalize, the CSR is checked against that policy alone. A CSR it refuses —
+a key type or size it does not allow, for instance — is answered `badCSR`;
+no other policy is tried.

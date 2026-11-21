@@ -1,18 +1,34 @@
 ---
 sidebar_position: 1
-title: Certificate Security Model
+title: "Certificate Security Model and ADCS ESC Mitigations"
+sidebar_label: "Certificate security model"
+description: "The Subject, SAN, extension and CSR rules Hortval enforces on every request, why they are not configurable, and how they mitigate ADCS ESC attacks."
 ---
 
-# Certificate Security Model
+# Certificate security model
 
-Hortval enforces a strict certificate identity model at issuance time. This behavior is **mandatory, non-configurable, and secure by default**.
+Hortval enforces a strict identity model on every certificate request. The Subject, SAN and structure rules below are **mandatory and not configurable**; the only setting is the list of extra EKUs a policy may accept (`csr.allowed-extra-eku`).
 
-:::warning These rules are enforced on the request, not on what your CA returns
-Every rule on this page is checked against the CSR and the ACME order, before submission. The certificate your CA issues is **not** re-checked against them.
+:::warning The template decides what the certificate contains
+Every rule on this page is checked against the CSR and the ACME order before the request reaches the CA. What goes into the certificate, however, is decided by the ADCS template, not by the request.
 
-Hortval prevents an ACME client from *asking* for a dangerous certificate. It does not prevent your CA from *issuing* one. If the ADCS template adds a SAN, sets a different Subject, or grants a broader EKU than was requested, Hortval returns that certificate to the client without detecting the difference.
+The template decides the Subject. On a test CA, certificates issued through Hortval to lego and to certbot carry an empty Subject, with the name in the SAN only:
 
-The mitigations below are therefore only as strong as the template they are paired with. See [ADCS hardening & shared responsibility](./hardening.md).
+```
+subject=
+X509v3 Subject Alternative Name: critical
+    DNS:t0-core.lab.local
+X509v3 Extended Key Usage: 
+    TLS Web Server Authentication
+```
+
+The template decides the EKU in the same way: a template whose *Application Policies* list Server Authentication and Client Authentication puts both in a certificate requested by certbot, whose CSR asks for no EKU at all.
+
+Hortval therefore reads every certificate the CA returns before delivering it. A certificate is **not delivered** if it certifies a key other than the one requested, lacks a name the order asked for, carries a name the order did not prove, or has an EKU that is not exactly the one its authority issues — the `authorities` entry the request went through. The certificate is revoked at the CA, and its authority is blocked until you unlock it. [Authorities → What the authority returns](../configuration/authorities.md#what-the-authority-returns) lists every check; [Refused certificates and blocked authorities](../administration/authority.md) says what to do when a certificate is refused.
+
+Refusing a certificate does not undo it: it exists at the CA from the moment it is signed. Only a revocation **at the CA** cancels it, and that needs the *Issue and Manage Certificates* right on the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation). With `disable-ca-revocation: true`, Hortval does not revoke it; the certificate is listed for you to revoke.
+
+A template that issues the wrong certificate blocks its authority on the first order. Check the template before going live: its Subject, SAN and Application Policies are what your clients receive — see [Templates that work](../configuration/adcs-templates.md#creating-a-template) and [`hortval adcs check`](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check). See also [Shared responsibility](./shared-responsibility.md), and the [ADCS hardening guide](./hardening.md) for the rest of your CA.
 :::
 
 ## Core Principle
@@ -64,23 +80,42 @@ In Windows and ADCS environments, Subject fields influence certificate-to-accoun
 | Extension | OID | Constraint |
 |---|---|---|
 | Subject Alternative Name | `2.5.29.17` | DNS names only, no duplicates |
-| Extended Key Usage | `2.5.29.37` | Server Authentication (`1.3.6.1.5.5.7.3.1`) only |
+| Extended Key Usage | `2.5.29.37` | Server Authentication (`1.3.6.1.5.5.7.3.1`) only, unless the policy lists more in `csr.allowed-extra-eku` |
 
-CSR-provided EKU values are ignored or rejected. The EKU that ends up in the certificate comes from your ADCS template — configure it to grant Server Authentication only.
+A CSR asking for another EKU is refused. The EKU that ends up in the certificate comes from your ADCS template — configure it to grant Server Authentication only. See [Issuance policies](../configuration/issuance-policies.md) for `allowed-extra-eku`.
 
-### Forbidden extensions
+### Extensions and EKU values
 
-All extensions not in the allow-list are rejected, including:
+Two rules, checked separately.
 
-- `Any Purpose` EKU
-- `Client Authentication` EKU
-- `Smartcard Logon`
-- `IP Security` EKUs
-- `Certificate Policies`
-- `Name Constraints`
-- `Authority Information Access`
-- `CRL Distribution Points`
-- Microsoft-specific extensions
+**Extensions.** A CSR may carry two extensions: Subject Alternative Name and
+Extended Key Usage. Any other is refused — Certificate Policies, Name
+Constraints, Authority Information Access, CRL Distribution Points, Microsoft
+extensions, and the rest:
+
+```
+forbidden extension OID in CSR: <OID> (only SAN or EKU allowed)
+```
+
+No setting changes this.
+
+**EKU values.** Inside the Extended Key Usage extension, only Server
+Authentication is accepted by default. A CSR asking for any other purpose —
+Client Authentication, Smartcard Logon, IP Security… — is refused, unless the
+policy lists that purpose in `csr.allowed-extra-eku`, by name (`clientAuth`…) or
+by OID. See [Issuance policies](../configuration/issuance-policies.md).
+Any Purpose and Certificate Request Agent cannot be listed: `hortval validate`
+refuses a configuration that lists them.
+
+:::danger Every extra EKU reopens an ADCS attack path
+`allowed-extra-eku` exists for a specific client that cannot work without
+another purpose. Each one widens what the certificate can be used for:
+*Client Authentication* and *Smartcard Logon* make it a certificate that
+authenticates to Active Directory — the [ESC1](#esc1--enrollee-supplied-subject-for-client-authentication)
+family. Add one only for the
+client that needs it, on a policy restricted to that client's names, and with a
+template that grants the same purpose and no more.
+:::
 
 ## CSR Structural Validation
 
@@ -98,7 +133,7 @@ Any deviation results in rejection.
 
 ## Why This Is Not Configurable
 
-Security boundaries must be enforced in code. Allowing configuration to relax identity or extension rules would:
+Security boundaries must be enforced in code. Allowing configuration to relax the identity or structure rules would:
 
 - Shift responsibility to operators
 - Increase misconfiguration risk
@@ -111,54 +146,58 @@ Hortval enforces a single safe issuance model.
 
 ## ADCS ESC Attack Mitigations
 
-The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC1–ESC13).
+The ESC numbers follow the nomenclature of the original research (SpecterOps
+*Certified Pre-Owned* and its follow-ups, as catalogued by Certipy). Each entry
+says what Hortval enforces and what remains yours to configure on the CA and the
+template.
 
-### ESC1 — User-Supplied Subject or SAN with Client Authentication
+### ESC1 — Enrollee-Supplied Subject for Client Authentication
 
 **Attack**: Requester controls Subject or SAN (e.g. UPN) and obtains a certificate usable for AD authentication.
 
-**Mitigations**: No user-supplied Subject identity. No `otherName`/UPN in SAN. EKU restricted to Server Authentication only.
+**Mitigations**: No user-supplied Subject identity. No `otherName`/UPN in SAN. The request may ask for Server Authentication only, unless a policy allows more. The certificate the CA returns is delivered only if its usages are exactly those the authority issues (Server Authentication alone by default); see [What the authority returns](../configuration/authorities.md#what-the-authority-returns). `hortval adcs check` reports as `[!!]` any template that grants more.
 
 ---
 
-### ESC2 — Any Purpose EKU Abuse
+### ESC2 — Any Purpose Certificate Template
 
-**Attack**: A certificate with `Any Purpose` EKU is used for unintended authentication.
+**Attack**: A template whose EKU is `Any Purpose`, or that has no EKU at all, issues certificates usable for any purpose, authentication included.
 
-**Mitigations**: `Any Purpose` EKU explicitly forbidden. EKU forced to Server Authentication only.
+**Mitigations**: A request asking for `Any Purpose` is refused, and no policy can allow it. A certificate the CA returns with `Any Purpose`, or with no EKU at all, is not delivered, whatever `eku` lists; `hortval adcs check` reports such a template as `[!!]`. Give the template *Server Authentication* only — see [Templates that work](../configuration/adcs-templates.md).
 
 ---
 
-### ESC3 — Enrollment Agent Abuse
+### ESC3 — Enrollment Agent Certificate Template
 
 **Attack**: Enrollment Agent certificates allow requesting certificates on behalf of other users.
 
 **Mitigations**:
 - No delegation of enrollment authority — ACME clients never authenticate to ADCS directly *(architectural)*
-- ⚠️ **Operator responsibility**: do not configure `certificate-template` to point at an Enrollment Agent template. Hortval does not validate the template type.
+- A certificate the CA returns with the Certificate Request Agent EKU is not delivered, whatever `eku` lists; `hortval adcs check` reports such a template as `[!!]`.
+- ⚠️ **Operator responsibility**: do not configure `certificate-template` to point at an Enrollment Agent template.
 
 ---
 
-### ESC4 / ESC5 — Dangerous CA or Template Permissions
+### ESC4 / ESC5 / ESC7 — Dangerous Permissions on Templates, PKI Objects or the CA
 
-**Attack**: An attacker modifies CA or template permissions to issue malicious certificates.
+**Attack**: An attacker who can modify a template (ESC4), a PKI object in Active Directory (ESC5) or the CA itself (ESC7) makes it issue what they want.
 
 **Mitigations**:
 - Template selection not exposed to ACME clients — enforced in code, clients cannot influence which template is used
 - Enrollment runs under the Hortval service account *(architectural)*
-- ⚠️ **Operator responsibility**: create a dedicated ADCS template for ACME issuance and grant only Enroll permission to the Hortval service account
+- ⚠️ **Operator responsibility**: create a dedicated ADCS template for ACME issuance and grant *Read* and *Enroll* on it to the group of Hortval's service accounts only. On the CA, *Issue and Manage Certificates* is needed only to propagate revocations, and it is a CA officer right: if you do not grant it, set `disable-ca-revocation: true` — see [Authorities → Revocation](../configuration/authorities.md#revocation).
 
 ---
 
-### ESC6 — UPN Injection via SAN
+### ESC6 — CA Allows SAN Specification via Request Attributes
 
-**Attack**: A certificate contains a UPN in SAN, enabling authentication abuse.
+**Attack**: With the `EDITF_ATTRIBUTESUBJECTALTNAME2` flag set on the CA, a requester adds a SAN — a UPN, for instance — through the request attributes, outside the CSR.
 
-**Mitigations**: `otherName` SAN types explicitly forbidden. DNS-only SAN enforcement.
+**Mitigations**: Hortval sends the CA its own request, with the validated DNS names in the CSR and no SAN attribute. `otherName` SAN types are refused in the CSR. ⚠️ **Operator responsibility**: leave the flag off on the CA.
 
 ---
 
-### ESC8 — NTLM Relay to ADCS
+### ESC8 — NTLM Relay to AD CS Web Enrollment
 
 **Attack**: NTLM authentication to ADCS is relayed to obtain certificates as another identity.
 
@@ -166,40 +205,62 @@ The enforced rules prevent entire classes of ADCS certificate-based attacks (ESC
 
 ---
 
-### ESC9 / ESC10 — Weak or Legacy Certificate Mapping
+### ESC9 / ESC10 / ESC14 / ESC16 — Weak Certificate Mapping
 
-**Attack**: Certificates map to AD accounts via weak identifiers (CN, email, legacy rules).
+**Attack**: A certificate is mapped to an AD account through a weak identifier — a UPN, an e-mail, a DNS name — instead of the account's SID.
 
-**Mitigations**: No email, UPN, or URI SANs. Minimal Subject. No identity-bearing attributes.
-
----
-
-### ESC11 — Web Enrollment Abuse
-
-**Attack**: ADCS Web Enrollment interfaces abused for unauthorized issuance.
-
-**Mitigations**: Web Enrollment not used. Enrollment performed by controlled service account only.
+**Mitigations**: No email, UPN, or URI SANs. Minimal Subject. No identity-bearing attributes. A certificate issued through Hortval carries DNS names and Server Authentication only.
 
 ---
 
-### ESC12 — Long-Lived Misissued Certificates
+### ESC11 — NTLM Relay to AD CS RPC Interface
 
-**Attack**: Misissued certificates remain valid for long periods.
+**Attack**: NTLM authentication is relayed to the CA's RPC enrollment interface (ICPR) when the CA does not require encrypted requests.
+
+**Mitigations**: ACME clients never authenticate to the CA; Hortval enrolls under its own service account. ⚠️ **Operator responsibility**: set `IF_ENFORCEENCRYPTICERTREQUEST` on the CA.
+
+---
+
+### ESC12 — CA Private Key on a YubiHSM2
+
+**Attack**: A CA that stores its private key with the YubiHSM2 key storage provider lets anyone with a shell on the CA server extract the key and forge certificates.
+
+**Mitigations**: Hortval never runs on the CA server and never handles the CA's key. ⚠️ **Operator responsibility**: run Hortval on a server of its own, not on the CA.
+
+---
+
+### ESC13 — Issuance Policy Linked to a Group
+
+**Attack**: A template carries an issuance policy whose OID is linked to an AD group (`msDS-OIDToGroupLink`): authenticating with a certificate that bears it grants that group's membership.
+
+**Mitigations**: The certificate has to be one that authenticates a client. The request may ask for Server Authentication only, unless a policy allows more. A certificate the CA returns is not delivered if it carries an issuance policy that the authority's `issued-certificate.allowed-issuance-policies` does not list; see [What the authority returns](../configuration/authorities.md#what-the-authority-returns). ⚠️ **Operator responsibility**: list a policy there only once you have checked that no group is linked to it.
+
+---
+
+### ESC15 — Application Policy Injection in V1 Templates (EKUwu, CVE-2024-49019)
+
+**Attack**: On an unpatched CA, a version 1 template whose subject is supplied in the request honours Application Policies injected in the CSR.
+
+**Mitigations**: The CSR may carry the Subject Alternative Name and Extended Key Usage extensions only: an Application Policies extension is refused before the request reaches the CA. A certificate the CA returns is not delivered if its Application Policies differ from its EKU. Templates built as described in [Templates that work](../configuration/adcs-templates.md) are version 4.
+
+---
+
+### ESC17 — Enrollee-Supplied Subject for Server Authentication
+
+**Attack**: A template with *Supply in the request* and Server Authentication, enrollable by ordinary accounts, lets anyone obtain a server certificate for any name — an internal server's, to impersonate it.
+
+**Mitigations**: This is the shape of the template Hortval needs. Hortval asks for a name only after the ACME client has proved it controls it, and only within the issuance policy. ⚠️ **Operator responsibility**: grant *Enroll* on that template to Hortval's service accounts only, never to *Authenticated Users* or *Domain Users*: otherwise anyone can bypass Hortval and request from the CA directly.
+
+---
+
+### Certificate Lifetime
+
+**Attack**: A misissued certificate stays valid until it expires.
 
 **Mitigations**:
-- All certificate operations are recorded in the tamper-evident [audit log](../administration/audit.md) (JSONL + HMAC chain) *(enforced)*
+- All certificate operations are recorded in the [audit trail](../administration/audit.md), each line signed and chained to the one before *(enforced)*
 - ACME protocol supports automated renewal — clients can request new certificates before expiry *(architectural)*
-- ⚠️ **Shared responsibility**: certificate validity comes from your ADCS template — configure it with a short validity period (30–90 days recommended); Hortval honors the template's validity as-is. See [ADCS hardening & shared responsibility](./hardening.md).
-
----
-
-### ESC13 — Cross-Forest Certificate Abuse
-
-**Attack**: Certificates trusted across forests allow lateral movement.
-
-**Mitigations**: EKU restricted to Server Authentication. No user or machine authentication EKUs. No identity-bearing Subject or SAN fields.
-
----
+- ⚠️ **Shared responsibility**: certificate validity comes from your ADCS template — configure it with a short validity period (30–90 days recommended); Hortval honors the template's validity as-is. See [Shared responsibility](./shared-responsibility.md).
 
 ## Lifecycle Protections
 
@@ -207,16 +268,19 @@ The rules above apply at issuance time. Two additional protections operate aroun
 
 ### Anti-DoS: Pending Authorizations Cap
 
-Clients that create orders but never finalize them leave behind pending `acme_authorizations` rows. Without a cap, this is a silent storage-growth DoS. Hortval refuses new orders when the account already has too many in-flight pending authzs.
+Clients that create orders but never finalize them leave pending authorizations behind. Without a cap, this is a silent storage-growth DoS. Hortval refuses new orders when the account already has too many pending authorizations.
 
 | Property | Default | Configurable |
 |---|---|---|
-| Max in-flight | 30 | `rate-limiting.pending-authorizations.max` |
+| Max in-flight | 300 | `rate-limiting.pending-authorizations.max` |
 | Disable | — | `rate-limiting.pending-authorizations.enabled: false` |
 
-The default of 30 is calibrated for the typical "one machine = one ACME account" model where a real client rarely has more than 5–10 pending authzs at once. Expired authzs are excluded from the count so abandoned orders don't lock the account out forever.
+The default holds three orders of 100 names, so one account can serve a whole
+fleet. Expired authorizations and those of a failed order are not counted, and
+an identical `newOrder` receives the pending order instead of a new one: an
+account that abandons or retries orders does not lock itself out.
 
-See [Rate Limiting](../configuration/rate-limiting#pending-authorizations).
+See [Rate limiting](../configuration/rate-limiting#pending-authorizations).
 
 ### Anti-Misconfig: Failed Validation Limit
 
@@ -230,7 +294,7 @@ A misconfigured ACME client (broken DNS, port 80 closed, wrong TLS-ALPN) will ke
 
 The counter decays continuously, so a transient outage that produces a few failures clears within minutes. The check at order-creation time is non-consuming — only actual challenge failures count.
 
-See [Rate Limiting](../configuration/rate-limiting#failed-validation).
+See [Rate limiting](../configuration/rate-limiting#failed-validation).
 
 ### Anti-Runaway: Duplicate Certificate Limit
 
@@ -242,14 +306,14 @@ A misconfigured or compromised ACME client can loop on the same domain and burn 
 | Window | 168h (7 days) | `rate-limiting.duplicate-certificate.window` |
 | Disable | — | `rate-limiting.duplicate-certificate.enabled: false` |
 
-The set is canonicalised (lowercased, sorted, deduplicated, wildcards preserved) and hashed; the count uses an indexed DB lookup. **Revoked certificates are excluded** so legitimate post-revocation reissuance is not blocked. When the limit is hit, the response is HTTP 429 with a precise `Retry-After` (the moment the oldest in-window certificate falls out of the window).
+The set is canonicalised (lowercased, sorted, deduplicated, wildcards preserved). **Revoked certificates are excluded** so legitimate post-revocation reissuance is not blocked. When the limit is hit, the response is HTTP 429 with a precise `Retry-After` (the moment the oldest in-window certificate falls out of the window).
 
-See [Rate Limiting](../configuration/rate-limiting#duplicate-certificate).
+See [Rate limiting](../configuration/rate-limiting#duplicate-certificate).
 
 ### Forced Renewal via ARI
 
-Hortval implements ACME Renewal Information (RFC 9773). For a **revoked** certificate, the suggested renewal window collapses to `[now, now]`, instructing compliant clients (recent certbot, acme.sh, lego, Caddy, Traefik) to renew immediately. This makes revocation a usable rollover tool for key compromise, template misconfiguration, or rotation.
+Hortval implements ACME Renewal Information (RFC 9773). For a **revoked** certificate, the suggested renewal window collapses to `[now, now]`, telling a client that reads it (Caddy, acme.sh, lego) to renew immediately; certbot 4.0 does not read it. This makes revocation a usable rollover tool for key compromise, template misconfiguration, or rotation.
 
-For non-revoked certificates, ARI spreads renewals across a configurable window in the last third of the certificate's lifetime, avoiding thundering-herd reissue across thousands of clients.
+For other certificates, the window opens at two thirds of the lifetime by default, so the renewals of a fleet spread out instead of arriving together.
 
 See [Renewal Information](../configuration/renewal-info).

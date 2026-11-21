@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Database
+title: "Database Settings for SQLite, PostgreSQL and SQL Server"
+sidebar_label: "Database"
+description: "Hortval stores its ACME state in SQLite by default, or in PostgreSQL or SQL Server. See the driver, DSN and connection settings for each."
 ---
 
 # Database
@@ -11,9 +13,9 @@ Hortval stores all ACME state (accounts, orders, challenges, certificates, audit
 
 | Driver | Key | Notes                                                                                               |
 |---|---|-----------------------------------------------------------------------------------------------------|
-| SQLite | `sqlite` | Default. No setup required. Recommended for single-node deployments. Do not supports multiple nodes |
-| PostgreSQL | `postgres` | Recommended for multi node deploymnent.                                                             |
-| SQL Server | `sqlserver` | For environments standardized on Microsoft SQL Server.                                              |
+| SQLite | `sqlite` | Default. No setup required. Single host only — an Active / Passive pair cannot share it. |
+| PostgreSQL | `postgres` | Can be shared by a cold Active / Passive pair, with only one instance running at a time — see [Deployment topology](../administration/deployment-topology.md). |
+| SQL Server | `sqlserver` | Can be shared by a cold Active / Passive pair, with only one instance running at a time — see [Deployment topology](../administration/deployment-topology.md). |
 
 ## Configuration
 
@@ -190,15 +192,15 @@ one at every start:
 Database schema in use  schema=public
 ```
 
-Two instances sharing a database **and a schema** share their data. That is a
-valid multi-node deployment — and an accident that looks identical from the
+Two instances sharing a database **and a schema** share their data. That is an
+Active / Passive pair; it is also what an accident looks like from the
 database's side. For two separate installations, give each one a schema:
 
 ```yaml
 # PostgreSQL: the default search path sends everyone to `public`
 database:
   driver: postgres
-  dsn: "postgres://hortval:secret@db01:5432/shared?options=-csearch_path%3Dhortval"
+  dsn: "postgres://hortval:secret@db01:5432/shared?search_path=hortval"
 ```
 
 On SQL Server the schema comes from the database user, not the connection
@@ -206,4 +208,4 @@ string — use one user per installation, each with its own `DEFAULT_SCHEMA`.
 
 ## Schema Reference
 
-See [Schema Reference](../administration/schema.md) for the full list of tables and their lifecycle.
+See [Database schema](../administration/schema.md) for what the database holds and what in it is sensitive.

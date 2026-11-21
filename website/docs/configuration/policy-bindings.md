@@ -1,9 +1,11 @@
 ---
 sidebar_position: 5
-title: Policy Bindings
+title: "Binding Issuance Policies to ADCS Authorities"
+sidebar_label: "Policy bindings"
+description: "Policy bindings connect issuance policies to authorities and set the strategy, first available or round robin, used when several authorities serve one policy."
 ---
 
-# Policy Bindings
+# Policy bindings
 
 Policy bindings connect **issuance policies** to **authorities**. They define which ADCS backend(s) handle certificate requests for a given policy, and the selection strategy when multiple authorities are available.
 
@@ -47,6 +49,10 @@ strategy: round_robin
 ```
 
 Use this when you have multiple equivalent CAs and want to spread load.
+
+The strategy chooses among the authorities of **one** policy. Which policy an
+order uses is decided when the order is created: see
+[Which policy an order uses](./issuance-policies.md#which-policy-an-order-uses).
 
 ## Implicit Binding
 

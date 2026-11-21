@@ -1,6 +1,8 @@
 ---
 sidebar_position: 6
-title: Personal data & GDPR
+title: "Personal Data Processed and Where It Is Stored (GDPR)"
+sidebar_label: "Personal data & GDPR"
+description: "Which personal data Hortval processes, where it is stored and what leaves your network: source material for a GDPR Article 30 record. Not legal advice."
 ---
 
 # Personal data & GDPR
@@ -67,19 +69,26 @@ operational identifiers — order IDs, DNS names, certificate fingerprints, key
 thumbprints. Contact addresses are not recorded as of **v0.9.6**; logs from
 earlier versions hold one in each `account.create` entry.
 
-Entries form an HMAC chain anchored on your installation ID. `hortval audit
-verify` walks it and reports the first entry that does not match.
+Each entry is signed and carries the signature of the entry before it, the
+first being anchored on your installation ID. `hortval audit verify` walks the
+trail and reports every entry that does not match — it does not stop at the
+first.
 
 `audit.rotate.max-size-mb` splits the log into dated segments. Hortval never
 deletes a segment, and the `audit` section has no `max-backups` setting.
 
-:::warning Bounded audit retention is not available yet
-Verification runs from the start of the chain, so deleting old segments to cap
-disk usage makes `audit verify` report a break at the first remaining entry. The
-history you keep stays readable, but no longer verifies.
+To bound retention, copy closed segments to your long-term store, then delete
+the oldest ones from the audit directory. Verify what you keep by naming the
+oldest segment left with `-from`:
 
-Time-based retention is planned for **v1.0**. Until then, segments accumulate.
-:::
+```
+hortval audit verify -from <segment file name>
+```
+
+What precedes that segment is out of scope and is not read; a gap after it is
+still reported. Without `-from`, the deleted segments are reported as missing
+and `audit verify` returns `6`. See
+[Verifying the trail](../administration/audit.md#verifying-the-trail).
 
 ## What leaves your machine
 
@@ -138,4 +147,4 @@ For requests concerning this data, or to report a personal data breach, contact
   of what leaves your machine
 - [EU Cyber Resilience Act](./cra-compliance.md) — a separate regulation, with
   its own reporting obligations
-- [Hardening](./hardening.md) — securing the deployment
+- [Hardening the Hortval server](./host-hardening.md) — securing the deployment

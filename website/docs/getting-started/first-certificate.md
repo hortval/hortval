@@ -1,11 +1,13 @@
 ---
 sidebar_position: 5
-title: First certificate
+title: "Issue Your First Certificate from ADCS with certbot"
+sidebar_label: "First certificate"
+description: "Prove a Hortval installation works end to end: issue one certificate from your ADCS CA with certbot and HTTP-01, read the result and fix the common failures."
 ---
 
-# First Certificate
+# First certificate
 
-Goal: prove your Hortval instance works end-to-end by issuing one certificate. We use **certbot** with **HTTP-01** because it's the safest "out of the box" combination — certbot (2.x and later) defaults to an **ECDSA P-256** key and a `serverAuth`-only EKU, which line up with Hortval's default policy without any tuning. (On an older certbot that still defaults to RSA 2048, add `--key-type ecdsa` — RSA 2048 is below the default `min-rsa-bits: 3072` and would be refused.)
+Goal: prove your Hortval instance works end-to-end by issuing one certificate. We use **certbot** with **HTTP-01** because it's the safest "out of the box" combination — certbot (2.x and later) defaults to an **ECDSA P-256** key and asks for no EKU, which line up with Hortval's default policy without any tuning. (On an older certbot that still defaults to RSA 2048, add `--key-type ecdsa` — RSA 2048 is below the default `min-rsa-bits: 3072` and would be refused.)
 
 If you already know which client you want to use, skip straight to its fiche:
 
@@ -14,6 +16,7 @@ If you already know which client you want to use, skip straight to its fiche:
 | **certbot** | Linux servers, distro packages, widest docs | [ACME Clients → certbot](../clients/certbot.md) |
 | **lego** | Containers / CI, static binary, ECDSA default | [ACME Clients → lego](../clients/lego.md) |
 | **acme.sh** | Minimal systems, pure shell+curl, no Python/Go | [ACME Clients → acme.sh](../clients/acme-sh.md) |
+| **Caddy** | A web server that obtains its own certificates | [ACME Clients → Caddy](../clients/caddy.md) |
 
 Each fiche covers HTTP-01 (standalone + webroot), DNS-01, renewal and revocation for that specific client, plus the gotchas (key types, trust store, EKU…).
 
@@ -21,14 +24,15 @@ Each fiche covers HTTP-01 (standalone + webroot), DNS-01, renewal and revocation
 
 - Hortval running and accessible at `https://acme.corp.internal`
 - certbot installed on the target machine
-- Port **80** reachable on the target machine from Hortval's configured DNS resolver
+- Port **80** of the target machine reachable from the Hortval host, under the name Hortval's DNS resolver returns for it
 - The target machine's DNS name is allowed by your issuance policy
 - Your internal CA deployed to the OS trust store (see [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca) on the certbot fiche)
 
 ## Issue your first certificate
 
+With the Debian package, nothing more is needed once the CA is in the OS trust store. A pip install or the Docker image also needs `REQUESTS_CA_BUNDLE`: see [the certbot fiche](../clients/certbot.md#trusting-your-internal-ca).
+
 ```bash
-export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt   # adapt for RHEL
 certbot certonly \
   --standalone \
   --preferred-challenges http \
@@ -45,15 +49,27 @@ What happens:
 
 ## Check the result
 
+`certonly` writes the files and configures no web server. Read the certificate it wrote:
+
 ```bash
-openssl s_client -connect app.corp.internal:443 -showcerts
+openssl x509 -in /etc/letsencrypt/live/app.corp.internal/cert.pem -noout \
+  -issuer -subject -ext subjectAltName,extendedKeyUsage
 ```
 
-You should see a certificate issued by your internal CA.
+```
+issuer=DC=corp, DC=internal, CN=Corp-RootCA
+subject=
+X509v3 Subject Alternative Name: critical
+    DNS:app.corp.internal
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+```
+
+The issuer is your internal CA. The subject is empty and the name is in the Subject Alternative Name. The Extended Key Usage comes from your ADCS template.
 
 ## Next steps
 
-- **Automate renewal**: `systemctl enable --now certbot.timer`. Full details on the [certbot fiche → Renewal](../clients/certbot.md#renewal).
+- **Renewal**: the Debian package installs a `certbot.timer` unit. To test a renewal against Hortval, see the [certbot fiche → Renewal](../clients/certbot.md#renewal).
 - **Wildcards**: HTTP-01 cannot validate `*.corp.internal`. Switch to DNS-01 — see [DNS-01 on the certbot fiche](../clients/certbot.md#dns-01-for-wildcards).
 - **Switch clients**: [lego](../clients/lego.md) for containers/CI, [acme.sh](../clients/acme-sh.md) for minimal systems.
 
@@ -61,6 +77,6 @@ You should see a certificate issued by your internal CA.
 
 If this minimal scenario fails, the [certbot fiche](../clients/certbot.md) has the comprehensive coverage. Three most common causes on a fresh setup:
 
-- **TLS handshake fails before any cert request**: the internal CA isn't in the OS trust store, and `REQUESTS_CA_BUNDLE` isn't set. Re-read [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca).
+- **TLS handshake fails before any cert request** (`CERTIFICATE_VERIFY_FAILED`): the internal CA isn't in the OS trust store, or certbot was installed with pip or Docker and `REQUESTS_CA_BUNDLE` isn't set. Re-read [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca).
 - **Challenge validation fails**: port 80 isn't reachable from Hortval's host, or certbot can't bind it (run as root or grant `cap_net_bind_service`).
 - **DNS name rejected**: the target FQDN is outside the allow list of your [issuance policy](../configuration/issuance-policies.md).

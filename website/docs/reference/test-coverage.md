@@ -1,6 +1,8 @@
 ---
 sidebar_position: 3
-title: Test coverage
+title: "Test Coverage and the Suites Every Release Must Pass"
+sidebar_label: "Test coverage"
+description: "The automated test suites every Hortval release must pass, what each one verifies, against which databases, and how the numbers are counted."
 ---
 
 # Test coverage
@@ -210,13 +212,25 @@ order, licence refusal).
 ### Audit log
 
 - Round-trip write + verify on every supported database backend.
-- The audit secret is redacted from database debug logs, checked on both log
-  formats, and stored and read back unchanged on every supported backend.
-- HMAC chain anchoring on the installation key.
+- The private half of the audit signing key is redacted from database debug
+  logs, checked on both log formats, and stored and read back unchanged on
+  every supported backend.
+- Each line's own signature, checked against the key its segment declares.
+- The key lifecycle: a hand-over is reached backwards from the key in use and
+  refused forwards from a key that has been replaced, and the successor of a
+  disowned key is endorsed by nothing.
+- The published record: the fingerprint given has to verify it before any
+  segment is read, and an altered or absent record refuses the check.
+- A segment whose key is out of reach of that fingerprint is left unexamined
+  rather than reported as forged.
+- Genesis anchoring on the installation identifier.
 - Recovery across process restart, including rotated files. Rotation writes
   dated segments that are never renamed.
-- Tampering detection (line removed, line modified, MAC altered, wrong
-  installation key).
+- Tampering detection (line removed, line modified, signature altered, wrong
+  installation identifier), and a tail removed, which the position recorded
+  outside the files is what reveals.
+- Verification from the files alone, with no database, and the conditional
+  verdict a pass with no fingerprint renders.
 - Every protocol event (account create / key change / deactivate, order
   create / finalize / invalid, authorization & challenge validate,
   certificate issue / revoke, rate-limit deny, license deny) is asserted

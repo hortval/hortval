@@ -1,18 +1,26 @@
 ---
 sidebar_position: 1
-title: Full Configuration Example
+title: "Full Configuration Example with Every Option"
+sidebar_label: "Full configuration example"
+description: "A complete Hortval configuration file with every section, each optional field at its default or a representative value. The file passes hortval validate."
 ---
 
-# Full Configuration Example
+# Full configuration example
 
-A complete configuration file with every available option. All optional fields are included with their default values or representative examples.
+A complete configuration file with every section. Optional fields are shown with their default value or a representative example; the file passes `hortval validate`.
 
 Comments indicate which fields are required, optional, or mode-specific.
 
 ```yaml
-# Base directory for runtime files (SQLite, TLS cache, logs).
-# Default: %ProgramData%\hortval (Windows) | /var/lib/hortval (Linux)
-workdir: 'C:\ProgramData\hortval'
+# Base directory for runtime files (SQLite, TLS cache, node identity marker).
+# Required — there is no default.
+#
+# An absolute path of your platform works too. The %CONFIGDIR% form is used here
+# because it reads the same on both, and because a Windows path WITHOUT a drive
+# letter is relative: a service created with sc.exe would resolve it against
+# C:\Windows\System32. Every other path key below anchors on %WORKDIR% the same
+# way, and Hortval refuses a relative one rather than guessing.
+workdir: "%CONFIGDIR%/hortval"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 # Omit this section entirely to use SQLite with all defaults.
@@ -20,7 +28,7 @@ database:
   driver: sqlite          # sqlite | postgres | sqlserver
   dir: ""                 # SQLite only — the directory holding the database.
                           # Defaults to %WORKDIR%/db.sqlite; the file inside is
-                          # always db.sqlite. Was `path` until 0.9.5.
+                          # always db.sqlite.
   dsn: ""                 # PostgreSQL and SQL Server only — not accepted for
                           # SQLite
   ping-timeout-sec: 10
@@ -43,7 +51,7 @@ server:
   read-timeout: 10s
   write-timeout: 30s
   idle-timeout: 60s
-  max-body-bytes: 1048576            # 1 MB
+  max-body-bytes: 1048576            # 1 MiB; at least 524288
   shutdown-timeout: 30s
   remote-ip-header: "X-Forwarded-For"  # Only used when trusted-proxies is set
   trusted-proxies:
@@ -57,14 +65,14 @@ logs:
   # The directory holding the log; the file inside is always hortval.log.
   # Rotated segments are written beside it as
   # hortval.<UTC timestamp>Z.<discriminant>.log and are never renamed, so point
-  # log collectors at the directory. Was `file` until 0.9.5.
-  dir: "C:\\ProgramData\\hortval\\logs"
+  # log collectors at the directory. Default: %CONFIGDIR%/logs.
+  dir: "%WORKDIR%/logs"
   rotate:
     max-size-mb: 100
     max-backups: 10                    # closed segments kept; 0 = none, -1 = never delete
   services:               # Per-service log level overrides
     DB-Driver: warn
-    adcs: info
+    adcs-native: info
     acme-server: info
     Async-Acme-Pki-Handler: info
     Async-Acme-Challenges: info
@@ -101,13 +109,13 @@ tls-certificate-manager:
 # ── DNS Validation Profiles ───────────────────────────────────────────────────
 dns-validation-profiles:
   - name: internal-default
-    mode: local                        # local only (remote: not yet implemented)
-    timeout: ""                        # overall validation timeout
+    mode: local                        # local is the only mode
     zones:
       - suffixes:
           - "corp.internal"
-        system: true                   # use system DNS resolver
-        dns-server: ""                 # explicit resolver (overrides system)
+        system: true                   # use the system DNS resolver
+        # dns-server:                  # explicit resolvers, instead of system:
+        #   - "10.0.0.53:53"           # each is tried in turn
         authoritative: false
         dnssec: false
         protocol: udp                  # udp | tcp
@@ -120,6 +128,30 @@ dns-validation-profiles:
         - "::1/128"
         - "fe80::/10"
 
+# ── ACME timeouts and limits ──────────────────────────────────────────────────
+# Every value below is a default; omit the section to take all of them. Each one
+# is a UNIT, never a share of a larger budget: declaring a fourth DNS server or a
+# fourth address must not shorten the first three.
+# Full discussion: configuration/acme.md
+acme:
+  dns-query-timeout: 2s         # ONE query to ONE server
+  dns-resolve-timeout: 20s      # ONE whole resolution — every server, every CNAME link
+  http-requests-timeout: 6s     # every http-01 request to ONE address, redirects included
+  alpn-handshake-timeout: 6s    # ONE tls-alpn-01 handshake
+  probe-timeout: 12s            # the whole probe phase of ONE attempt
+  probe-max-addresses: 32       # how many addresses ONE attempt probes; the next resumes
+  cname-max-hops: 5             # CNAME links followed when resolving a challenge name
+  http-redirect-max-hops: 5     # redirects an http-01 probe follows
+  http-redirect-ports:          # ports a redirect may point at. 80 is always allowed.
+    - 443                       # a port, a range (8000-9000), or the names http / https
+  # Lets a redirect to ANOTHER host be validated on that host's own addresses.
+  # Off by default, and off is the safer posture: with it off, the only address
+  # ever contacted is the one being validated.
+  http-redirect-allow-other-address: false
+  # The URL of your certificate policy. Set, clients must agree to it to
+  # create an account. Empty: nothing announced, no agreement asked.
+  terms-of-service: ""
+
 # ── Authorities ───────────────────────────────────────────────────────────────
 authorities:
   - name: ca1
@@ -129,11 +161,27 @@ authorities:
       ca-name: "PKI\\LAB-RootCA"       # as shown by certutil -CA
       certificate-template: "ACME-Template-Server"
       default-timeout: 4m              # keep below workers.max-job-duration (default 5m)
-      # Taken from the Windows system directory by default (since 0.9.4).
+      # Taken from the Windows system directory by default.
       # Set these only to run a copy kept elsewhere, e.g. on a path carved out
       # of an EDR policy. adcs-cli connector only.
       # certreq-path: "C:\\Tools\\certreq.exe"
       # certutil-path: "C:\\Tools\\certutil.exe"   # used for revocation
+    # The key THIS template signs. Declare it when the template pins an
+    # algorithm or a curve: one issuance policy can then serve several
+    # templates, each authority taking the requests its own template can sign.
+    # Hortval states what each authority accepts at startup.
+    #
+    # EXCLUSIVE with the `signature:` block under issuance-policies below —
+    # declaring both is refused. And if one authority of a policy declares it,
+    # every authority of that policy must.
+    #
+    # Commented out here because `corp-server` below already constrains the key.
+    # See configuration/adcs.md for the two-template setup.
+    # signature:
+    #   allowed-algorithms:
+    #     - "ECDSA-SHA256"
+    #   allowed-ec-curves:
+    #     - "P-256"
 
   # Fake PKI for local testing — do not use in production
   # - name: test-ca
@@ -149,6 +197,7 @@ authorities:
 issuance-policies:
   - name: corp-server
     dns-validation-profile: internal-default  # required if multiple profiles exist
+    max-san: 50                    # max DNS SANs in one order. Default: 100
     dns:
       allow:
         - ".corp.internal/3"           # non-wildcard names, max 3 labels
@@ -159,6 +208,10 @@ issuance-policies:
     # every value you want. Each EC curve is pinned to one algorithm, so a
     # curve without its algorithm (or the reverse) is unusable — Hortval says
     # so at startup and in `hortval validate`.
+    #
+    # Declared HERE when the authorities of this policy are interchangeable.
+    # When they are not — one pinned template each — declare it on the
+    # authorities instead, and remove this block: the two are exclusive.
     signature:
       allowed-algorithms:
         - "RSA-SHA256"
@@ -174,15 +227,13 @@ issuance-policies:
         - "P-384"
         - "P-521"          # required by ECDSA-SHA512 above
     # CSR Extended Key Usage whitelist. Default: serverAuth only.
-    # See SECURITY WARNING in configuration/issuance-policies.md before
-    # adding non-server purposes — back-end ADCS templates configured as
-    # "Supply in the request" will honor the CSR's EKU.
+    # This list filters the REQUEST. The EKU of the issued certificate comes
+    # from the ADCS template's Application Policies, whatever the CSR asks.
+    # See the security warning in configuration/issuance-policies.md.
     #
-    # clientAuth note: acme.sh's default OpenSSL template emits
-    # EKU=serverAuth,clientAuth. The CA/B Forum baseline forbids this
-    # combination on publicly-trusted certs from June 2026 onwards. Keep
-    # the entry below ONLY if you must support unmodified acme.sh; lego
-    # and certbot emit serverAuth only and don't need it. See
+    # clientAuth note: acme.sh asks for serverAuth and clientAuth unless it is
+    # run with --extended-key-usage serverAuth (see clients/acme-sh.md).
+    # certbot, lego and Caddy never ask for clientAuth. See
     # configuration/issuance-policies.md for the full discussion.
     # csr:
     #   allowed-extra-eku:
@@ -210,6 +261,8 @@ workers:
   base-backoff: 1s
   max-backoff: 2m
   queue-size: 16                       # defaults to value of workers
+  drain-timeout: 30s                   # how long running jobs may finish on stop
+  max-job-duration: 5m                 # default: lease x 10
 
 # ── Rate Limiting ─────────────────────────────────────────────────────────────
 # Omit this section entirely to apply the defaults shown below.
@@ -239,9 +292,9 @@ rate-limiting:
 
   order-creation:                      # Per-account caps on new-order
     enabled: true
-    orders-per-account-per-hour: 20
-    order-burst: 5
-    san-budget-per-account-per-hour: 100
+    orders-per-account-per-hour: 100
+    order-burst: 20
+    san-budget-per-account-per-hour: 300
 
   duplicate-certificate:               # Anti-runaway: same FQDN set per account
     enabled: true                      # Set to false to disable entirely
@@ -255,10 +308,10 @@ rate-limiting:
 
   pending-authorizations:              # Anti-DoS: in-flight authzs per account
     enabled: true
-    max: 30                            # Calibrated for 1 machine = 1 account
+    max: 300                           # At least the largest max-san
 
 # ── Renewal Information (ARI, RFC 9773) ───────────────────────────────────────
-# Always active — endpoint advertised in /directory as renewalInfo.
+# Always active — endpoint advertised in the ACME directory as renewalInfo.
 # Omit this section to apply the defaults.
 renewal-info:
   lifetime-fraction: 2/3               # Window opens at notBefore + lifetime*2/3
@@ -266,19 +319,52 @@ renewal-info:
   window-width: 48h                    # Spread renewals across this duration
   retry-after: 6h                      # Sent as Retry-After header on responses
 
-# ── Audit log (HMAC-chained JSONL) ────────────────────────────────────────────
+# ── Audit trail (signed JSONL) ────────────────────────────────────────────
 # Enabled by default. Omit this section to apply the defaults shown below.
 # Verify the chain with: hortval audit verify -f config.yml
 audit:
   enabled: true
-  dir: ""                              # The directory holding the audit log;
-                                       # the file inside is always audit.log.
-                                       # Empty → <configdir>/audit.
-                                       # Was `path` until 0.9.5.
+  dir: "%CONFIGDIR%/audit"             # The directory holding the trail: dated
+                                       # segments plus last.audit.json.
+                                       # Default: %CONFIGDIR%/audit.
   rotate:
-    # 0 → a single segment that grows indefinitely. Above 0, Hortval starts a
-    # new dated segment at that size. External rotation (logrotate, Scheduled
-    # Task) on this file is NOT supported: it breaks the tamper-evident chain.
+    # Where a segment is cut DURING a run; 0 = no size-driven rotation, which
+    # gives one segment per run — a start always opens a fresh one.
+    # Do not rotate or rename the segments from outside.
     # There is no max-backups here — Hortval never deletes an audit segment.
-    max-size-mb: 0
+    max-size-mb: 50
+
+# ── State ─────────────────────────────────────────────────────────────────────
+# What the installation records about itself (identity.json, version_history).
+state-dir: "%CONFIGDIR%/state"         # Default: %CONFIGDIR%/state
+
+# ── License ───────────────────────────────────────────────────────────────────
+# Omit this section to apply the defaults shown below.
+license:
+  offline: false                       # true: no outbound connection at all;
+                                       # each licence renewal is a file you install
+  # proxy-url: "http://proxy.corp.internal:3128"   # outbound HTTPS through a proxy
+  timeout: 30s                         # per online licence request
+
+# ── Windows services ──────────────────────────────────────────────────────────
+# Read by `hortval install`. Without `account`, Hortval registers no service.
+# See configuration/service.md.
+service:
+  account: 'LAB\gmsa-t0core$'        # gMSA, or a domain/local account
+  name: "hortval"                      # the service that serves ACME
+  ctrl-name: "hortval-ctrl"            # the control service
+  operators: 'S-1-5-21-1392218957-823177774-536599661-1111'   # LAB\Hortval-Operators
+  admins: 'S-1-5-21-1392218957-823177774-536599661-1117'      # LAB\Hortval-Administrators
+  auditors: 'S-1-5-21-1392218957-823177774-536599661-1116'    # LAB\Hortval-Auditors
+  adcs-preflight: boot                 # boot | on-demand | never
+
+# ── Installer ─────────────────────────────────────────────────────────────────
+# Read by `hortval install` only: the server never reads it, and the installed
+# copy keeps it as written.
+# installer:
+#   data-dir: 'C:\ProgramData\hortval'       # same as --data-dir; absolute
+#   install-dir: 'C:\Program Files\Hortval'  # same as --install-dir; absolute
+#   cold-start-plan: free                      # free | starter | pro | enterprise
+#   license-key: CRT-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX  # registered online by install
+#   license-env: prod                          # prod | dev | staging | uat
 ```

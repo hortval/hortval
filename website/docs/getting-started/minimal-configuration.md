@@ -1,9 +1,13 @@
 ---
 sidebar_position: 4
-title: Minimal configuration
+title: "Minimal YAML Configuration for the ACME Server"
+sidebar_label: "Minimal configuration"
+description: "Start from the smallest valid Hortval configuration. See where Hortval looks for the file, what each section does, and what to check before the first start."
 ---
 
-# Minimal Configuration
+import ConfigSearch from '../reference/_cli/config-search.md';
+
+# Minimal configuration
 
 Hortval is configured with a single YAML file. This page shows the smallest valid configuration to get started.
 
@@ -15,29 +19,25 @@ interactively and writes the YAML file for you.
 
 ## Config File Location
 
-Pass the config file explicitly:
+Every command takes the file with `-f`, after the command name:
 
 ```bash
-hortval.exe -f C:\hortval\config.yml
+hortval validate -f C:\hortval\config.yml
 ```
 
-Without `-f`, Hortval searches for `config.yml` / `config.yaml` in:
+`hortval -f <file>` with no command prints the usage and returns `2`.
 
-1. Executable directory
-2. Windows: `%PROGRAMDATA%\hortval`, then `%APPDATA%\hortval`
-   Linux: `/etc/hortval`, then `$XDG_CONFIG_HOME/hortval`
-3. The same two directories named `certeasy` — the pre-rename location, still
-   read, with a warning at startup. It will be removed in v2.
+Without `-f`, Hortval searches for the file itself. This is what `hortval -hh` prints
+about it:
+
+<ConfigSearch />
 
 Machine-wide comes before per-user on purpose: the per-user directory is the one
 an unprivileged account can write to.
 
-:::warning The current directory is no longer searched
-Up to v0.9.4 the working directory came first. A `config.yml` sitting in any
-directory someone could write to therefore took precedence over the one in
-`/etc` — and the configuration file selects the database, the working directory,
-the audit log destination and the outbound proxy. Pass `-f` if you were relying
-on it, or move the file to one of the locations above.
+:::warning The current directory is not searched
+A `config.yml` in the directory you run the command from is ignored. Pass `-f`,
+or put the file in one of the locations above.
 :::
 
 :::warning Two configuration files is an error, not a priority list
@@ -57,6 +57,8 @@ server:
     - "https://acme.corp.internal"
   listen: ":8443"
 
+workdir: "%CONFIGDIR%/workdir"
+
 tls-certificate-manager:
   bundles:
     - name: public
@@ -70,6 +72,11 @@ dns-validation-profiles:
       - suffixes:
           - "corp.internal"
         system: true
+    resolved-ip-policy:
+      allow-cidrs:
+        - "10.0.0.0/8"
+        - "192.168.0.0/16"
+        - "172.16.0.0/12"
 
 authorities:
   - name: ca1
@@ -83,6 +90,7 @@ issuance-policies:
     dns:
       allow:
         - ".corp.internal/3"
+
 ```
 
 ## What this configuration actually does
@@ -95,7 +103,7 @@ In plain English:
 
 The authority `ca1` plays **two roles** here: it secures Hortval's own HTTPS endpoint **and** signs the certificates your ACME clients request. Both use the same ADCS CA and the same template.
 
-`ca-name` (`PKI\\LAB-RootCA`) is the name of your ADCS certification authority — the backslash-separated form is `<server>\<CA common name>`. You can retrieve the exact value with `certutil -CA` on the ADCS host. `certificate-template` (`ACME-Template-Server`) is the name of the certificate template configured in ADCS for ACME enrollment. See [ADCS Configuration](../configuration/adcs) for how to set up the template and permissions.
+`ca-name` (`PKI\\LAB-RootCA`) is the name of your ADCS certification authority — the backslash-separated form is `<server>\<CA common name>`. You can retrieve the exact value with `certutil -CA` on the ADCS host. `certificate-template` (`ACME-Template-Server`) is the name of the certificate template configured in ADCS for ACME enrollment. See [ADCS configuration](../configuration/adcs) for how to set up the template and permissions.
 
 ## Workers
 
@@ -120,8 +128,9 @@ The issuance policy must cover the server hostname — `.corp.internal/3` handle
 | Section | Purpose |
 |---|---|
 | `server` | ACME endpoint URL and listen address |
+| `workdir` | Where the database and the runtime files go. Required, absolute: there is no default. `%CONFIGDIR%` is the directory of the configuration file |
 | `tls-certificate-manager` | TLS certificate for the ACME HTTPS endpoint itself |
-| `dns-validation-profiles` | How Hortval resolves and validates DNS challenges |
+| `dns-validation-profiles` | How Hortval resolves and validates DNS challenges. `resolved-ip-policy` lists the networks a validated name may resolve to; without it the configuration is refused |
 | `authorities` | Your ADCS backend |
 | `issuance-policies` | Which DNS names are allowed, key requirements |
 
@@ -137,7 +146,7 @@ Before starting:
 
 ## Next step
 
-The configuration file is now in place, but `hortval serve` will refuse to start without an active license — or an explicit **cold-start window** opened for evaluation. The [License](./license.md) page covers both paths:
+Put the file in place with `hortval install -f <file>` (see [Installation](./installation.md)). Hortval then refuses to start without an active license — or an explicit **cold-start window** opened for evaluation. The [License](./license.md) page covers both paths:
 
 - Register or import the license you received from the portal, or
 - Open a 1-week cold-start window with `hortval cold-start init --plan=<plan>` to evaluate.

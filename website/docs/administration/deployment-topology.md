@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Deployment topology
+title: "Single-Instance and Cold Active/Passive Deployments"
+sidebar_label: "Deployment topology"
+description: "Hortval runs as a single instance, or as cold active/passive with a manual switchover. Active/active is not supported. See what each topology requires."
 ---
 
 # Deployment topology
@@ -26,7 +28,11 @@ One Hortval process on one host, with its own database. This is the recommended 
                               └──────────────────┘
 ```
 
-This covers the vast majority of enterprise PKI volumes. A single Hortval instance on a modest Windows Server processes several certificate orders per second.
+This covers the vast majority of enterprise PKI volumes.
+
+Throughput is set by the job engine — how many `workers` run challenge
+validation and issuance in parallel — and by how fast your database commits and
+your CA signs. To raise it, see [Workers → Tuning](../configuration/workers.md#tuning).
 
 ### Cold Active / Passive (manual switchover)
 
@@ -53,8 +59,35 @@ You can install Hortval on two hosts for failover, **as long as only one instanc
 Requirements for this topology :
 
 - **Database must be PostgreSQL or SQL Server.** SQLite is **NOT supported** for any multi-host setup: its file-level locking is not reliable across hosts on shared filesystems (NFS, SMB, etc.) and corruption is a matter of when, not if.
-- Each node has its **own local work directory** (TLS cache, transient files, audit log). The work directory does not need to be shared.
+- Each node has its **own working directory** and its **own audit directory**. Neither is shared, and neither is copied from the other node (see [Node identity](#node-identity)).
 - The administrator owns the switchover discipline: **never start the standby before the active is fully stopped.** Starting two instances against the same database is the unsupported Active / Active topology described below — pathologies will appear silently.
+
+Before the standby's **first** start, declare it once, on the standby, as the
+account its service will run under:
+
+```
+hortval node join -f <config>
+```
+
+It records this machine in the installation the database holds, and returns `0`:
+
+```
+This node joined installation INST-QDTGXM-MSHCQD-T558TD-06MCNX-EYSF3G.
+Recorded expected account: uid:0
+Recorded expected host:    client
+```
+
+Without it, the standby refuses to start (exit `1`):
+
+```
+Refusing to start.
+
+This server has never been attached to installation INST-QDTGXM-MSHCQD-T558TD-06MCNX-EYSF3G, which owns the database it is configured to use.
+```
+
+Joining is done once: on a node that has already joined, `node join` refuses
+and returns `1` (`this working directory already belongs to an installation`).
+`hortval audit list-servers -f <config>` then lists both nodes.
 
 Switchover procedure:
 
@@ -62,22 +95,37 @@ Switchover procedure:
 2. Start Hortval on the standby node.
 3. Update your load balancer to route to the new active node.
 
-Expected switchover time: typically under a minute, including the standby's boot probe.
-
 ### Load balancer in front of a single instance
 
-A reverse proxy or load balancer in front of a single Hortval instance — for TLS termination, IP filtering, geo-routing, etc. — is fully supported. Forward the `Host` header and preserve the client IP if your audit log relies on it.
+A reverse proxy or load balancer in front of a single Hortval instance — for TLS termination, IP filtering, geo-routing, etc. — is fully supported. Forward the `Host` header and preserve the client IP: the audit trail records it on each line.
 
 ## Node identity
 
-Each Hortval instance has a stable identifier called `server_id`. It is materialised on first boot as a UUID v4 stored in `<workdir>/server_id` (file permissions `0o600`) and registered in the `servers` table of the database. Every subsequent boot of the same node reads back the same `server_id` and updates the `last_seen` timestamp; a background heartbeat refreshes it once per minute while the instance runs.
+Each Hortval node has a stable identifier, its `server_id`: a UUID kept in the
+file `server_id` of its working directory, readable by its account only. The
+database records each node of the installation with the name of its machine. A
+node is **declared**; starting a server never adds one:
 
-Two operator-visible consequences:
+| situation | what happens |
+|---|---|
+| the installation has no node yet | the first start records this one |
+| this machine is a new node of an installation that has some | the start is refused until `hortval node join` has run on it |
+| this machine was renamed, migrated or moved to another domain | the start is refused until `hortval node rename` has run on it |
+| the working directory was copied from another server | the start is refused: give this server a working directory of its own |
 
-- **Each line of the audit log carries the `server_id` of the node that wrote it.** When a node opens its audit log at boot, it checks the last line. If that line was written by a different `server_id`, the node **refuses to start** with an explicit error message naming both identifiers. This is intentional: it prevents an operator from accidentally pointing two nodes at the same audit file and silently splicing two histories.
-- **Cold Active / Passive works naturally with this model.** Each node has its own workdir, its own `<workdir>/server_id`, and its own `<workdir>/audit.log`. The database is shared, but the audit chain is per-node. The `servers` table will accumulate one row per host that has ever booted against this database — useful for operators tracking which nodes participated in the cluster over time.
+The name compared is the short machine name, without the domain suffix.
+`node join` and `node rename` are each run once, as the account the service
+runs under; their options and exit codes are in `hortval node <sub-command> -h`.
 
-Do **not** copy a workdir from one host to another. Each new host should generate its own `server_id` on first boot — that is the point of the marker file. If you ever need to inspect or decommission a known node, list them with:
+**Each line of the audit trail carries the `server_id` of the node that wrote
+it**, and each node writes its own audit directory. A node that finds, at
+start, a trail written by another `server_id` refuses to write to it and names
+both identifiers: move that trail aside and keep it to audit the node that
+wrote it. In cold Active / Passive, each node therefore has its own working
+directory, its own `server_id` and its own trail; the database is shared.
+
+Do **not** copy a working directory from one host to another. To list the nodes
+of the installation, with the name each answers with and when it was last seen:
 
 ```
 hortval audit list-servers -f config.yml

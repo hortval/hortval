@@ -1,9 +1,11 @@
 ---
 sidebar_position: 3
-title: DNS Validation Profiles
+title: "DNS Validation Profiles for ACME Challenges"
+sidebar_label: "DNS validation profiles"
+description: "DNS validation profiles set how Hortval validates ACME challenges: the DNS zones in scope, the resolver to use, and which resolved IP addresses are accepted."
 ---
 
-# DNS Validation Profiles
+# DNS validation profiles
 
 DNS validation profiles define **how Hortval resolves and validates DNS challenges**. Each profile controls which DNS zones are in scope, which resolver to use, and which resolved IP addresses are acceptable.
 
@@ -33,10 +35,10 @@ dns-validation-profiles:
 
 ### Profile
 
- | Field | Default | Type | Description                                      |
-|---|---|----------|------|---------------------------------------------|
-| `name` | — | string | Unique profile name. Referenced by issuance policies. |
-| `mode` | `local` | string | Validation mode. Only `local` is currently available. |
+| Field | Default | Type | Description |
+|---|---|---|---|
+| `name` | — | string | Unique profile name. An issuance policy names it in `dns-validation-profile`. |
+| `mode` | `local` | string | Validation mode. The only value is `local`; any other is refused at startup and by `hortval validate`. |
 
 :::note Validation timeouts
 How long a validation may take is set in the [`acme`](acme.md) section, not here.
@@ -50,9 +52,9 @@ Each zone entry defines which DNS zones this profile handles and how to resolve 
 |---|---|-------------------------------------|--------------------------------------------------|
 | `suffixes` | — | List string                         | List of DNS zone suffixes (e.g. `corp.internal`) |
 | `system` | — | boolean                             | Use the system resolver for this zone            |
-| `dns-server` | — | List string                         | Explicit DNS server address (overrides system)   |
-| `authoritative` | — | boolean                             | Require authoritative responses                  |
-| `dnssec` | — | boolean                             | Accepted, **not applied yet** — see the note below |
+| `dns-server` | — | List string                         | DNS servers to query, `host` or `host:port` (port 53 by default). When set, `system` is not used for this zone |
+| `authoritative` | — | boolean                             | Accept only authoritative answers. Needs `dns-server`: the system resolver is not used then |
+| `dnssec` | — | boolean                             | Accepted, not applied — see the note below |
 | `protocol` | `udp` | string | DNS transport. `tcp` queries TCP directly (no UDP attempt, no fallback) — use it on networks where UDP/53 is blocked. `udp` (default; empty means `udp`) queries UDP first and falls back to TCP only if the reply is truncated. |
 
 ### Aliases that cross a zone boundary
@@ -112,11 +114,9 @@ A DNSSEC-signed zone resolves normally, with nothing to configure. Hortval does 
 for the signature records at all, so a signed zone answers exactly as an unsigned one
 would — same records, same size.
 
-What is missing is the **verification**: Hortval does not check signatures, so it cannot
-tell a forged answer from a genuine one. `dnssec: true` was meant to require that check.
-It is accepted and reported at startup as not applied, rather than enforced — enforcing a
-check that never succeeds would discard every record of the zone and no challenge could
-pass. Leave the key out unless you are tracking the feature.
+Hortval does not check signatures, so it cannot tell a forged answer from a genuine one.
+`dnssec: true` does not change that: it is accepted, not applied, and the startup log
+says so. Leave the key out.
 
 If you need DNSSEC enforced end to end, point the zone at a validating recursive resolver.
 That is where the guarantee belongs; an authoritative server does not validate its own
@@ -132,7 +132,7 @@ After a challenge DNS name resolves, Hortval checks the resulting IP against the
 | `allow-cidrs` | List string | IP ranges that are acceptable |
 | `deny-cidrs` | List string | IP ranges that are explicitly rejected (loopback, link-local, etc.) |
 
-Deny rules are evaluated first. If an IP matches a deny CIDR, the challenge fails regardless of allow rules.
+When `allow-cidrs` is set, an address outside it is refused. An address in a `deny-cidrs` range is refused even when an allow range contains it.
 
 :::warning At least one of the two is required
 A profile with neither `allow-cidrs` nor `deny-cidrs` is refused at startup, and
@@ -164,23 +164,38 @@ dns-validation-profiles:
   - name: corp-internal
     mode: local
     zones:
-      - suffixes: 
-        - "corp.internal"
+      - suffixes:
+          - "corp.internal"
         system: true
     resolved-ip-policy:
-      allow-cidrs: 
-       - "10.0.0.0/8"
+      allow-cidrs:
+        - "10.0.0.0/8"
 
   - name: dmz
     mode: local
     zones:
-      - suffixes: 
-        - "dmz.example.com"
+      - suffixes:
+          - "dmz.example.com"
         dns-server:
           - "192.168.100.1"
     resolved-ip-policy:
-      allow-cidrs: 
-       - "172.16.0.0/12"
+      allow-cidrs:
+        - "172.16.0.0/12"
 ```
 
-When multiple profiles exist, each [issuance policy](./issuance-policies.md) must explicitly reference the profile to use.
+Two settings are refused, at startup and by `hortval validate`, because no
+validation could succeed with them:
+
+```
+dns-validation profile "default": mode remote is not available in this release — every validation of this profile would fail. Remove mode (local is the default) and list the zone's servers in dns-server, or remove the profile
+```
+
+```
+dns-validation profile "default": zone corp.internal sets authoritative: true without dns-server — the system resolver cannot tell an authoritative answer, so nothing in this zone would resolve. List the zone's authoritative servers in dns-server, or remove authoritative
+```
+
+When multiple profiles exist, each [issuance policy](./issuance-policies.md) names the profile it uses in `dns-validation-profile`. Without it, `hortval validate` and the start refuse the configuration:
+
+```
+issuance policy "p" must define dns-validation-profile
+```

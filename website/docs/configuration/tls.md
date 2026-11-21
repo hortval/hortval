@@ -1,9 +1,11 @@
 ---
 sidebar_position: 8
-title: TLS Certificate Manager
+title: "Configuring the ACME Endpoint's Own TLS Certificate"
+sidebar_label: "TLS certificate manager"
+description: "Hortval's own HTTPS certificate can be read from static files, issued and renewed by one of your authorities, or obtained from Let's Encrypt (beta)."
 ---
 
-# TLS Certificate Manager
+# TLS certificate manager
 
 The `tls-certificate-manager` section configures the TLS certificate that Hortval uses for its **own HTTPS endpoint** — not the certificates it issues to clients.
 Every hostname listed in `server.url` must be covered by exactly one bundle, or the server will not start.
@@ -65,6 +67,22 @@ bundles:
 ```
 
 Hortval watches the files for changes and reloads automatically (controlled by `file-watch-interval`).
+Each reload is written to the log, with the subject, the serial number and the
+expiry of the new certificate:
+
+```
+the server certificate was reloaded from its files … bundle=server subject="CN=hortval.lab.local,O=reload-test-B" serial=3574b9153a155ea6bc6e628fb493796f2ec5b73 not_after=2026-12-18 07:45:56 +0000 UTC
+```
+
+Replace both files: until the certificate and the key form a pair again, Hortval
+keeps serving the previous certificate, and says why once for each change of the
+files:
+
+```
+the server certificate files changed but cannot be used; the current certificate is kept … bundle=server err=load local cert/key for bundle "server": tls: private key does not match public key
+```
+
+This field sits at the `tls-certificate-manager` level, beside `bundles`:
 
 | Field | Default | Description |
 |---|---|---|
@@ -75,6 +93,41 @@ Hortval watches the files for changes and reloads automatically (controlled by `
 
 Hortval issues and renews its own server certificate through one of its configured authorities. The certificate is cached locally.
 
+Before it serves a new certificate, Hortval checks it the way it checks
+the certificates it delivers to ACME clients, against the rules of the authority that
+issued it; see [What the authority returns](./authorities.md#what-the-authority-returns).
+A certificate that fails is not served. It is revoked at the CA, the authority
+is blocked, and the previous certificate stays in service. A blocked authority
+accepts no new ACME orders either, until you unlock it; see
+[Refused certificates and blocked authorities](../administration/authority.md).
+The log says what happened:
+
+```
+the server certificate could not be renewed; the current one is kept … bundle=server not_after=2027-02-10 14:59:15 +0000 UTC err=the certificate issued for bundle "server" cannot be served: the certificate authority returned certificate 46000023b501051e29324c3b280000000023b5, which this server does not deliver - usages: …
+the certificate authority returned a server certificate this server does not serve, and the authority is blocked: hortval authority list shows it … bundle=server authority=ca1 serial=46000023b501051e29324c3b280000000023b5 categories=usages revocation=published
+```
+
+Renewal starts once the certificate enters the `renew-before` window: one
+attempt at startup, then one on each TLS connection, never two at a time. While
+the authority is blocked, an attempt stops before reaching the CA. Until one
+succeeds, the current certificate stays in service, and the warning above is
+written at most once an hour per bundle.
+
+An expired certificate is still served, and the server keeps running; ACME
+clients refuse the connection on their own. From then on, every failed attempt
+logs an error:
+
+```
+the server certificate could not be renewed, and the one still served has expired
+```
+
+The same applies at startup: a cached certificate that has expired is served,
+and renewal is attempted in the background. Hortval does not start without a
+certificate it can serve. That happens on the first start with the CA out of
+reach, or after the bundle's authority or names have changed: the cached
+certificate no longer matches, so Hortval obtains a new one before it serves,
+and stops (exit `1`) if it cannot.
+
 ```yaml
 bundles:
   - name: public
@@ -83,6 +136,8 @@ bundles:
 ```
 
 This is the recommended mode for fully automated certificate management.
+
+These fields sit at the `tls-certificate-manager` level, beside `bundles`:
 
 | Field | Default | Description |
 |---|---|---|
@@ -139,9 +194,9 @@ See [ADCS authorities](./adcs.md).
 ### `letsencrypt` — Public CA (Let's Encrypt) — beta
 
 :::warning Beta
-Let's Encrypt mode works but is not yet part of the formally supported release
-surface. It also exposes a component of your PKI on the public internet — read
-the trade-off below before choosing it. In most deployments `pki` or `files` is
+Let's Encrypt mode works but is not part of the supported release surface. It
+also exposes a component of your PKI on the public internet — read the
+trade-off below before choosing it. In most deployments `pki` or `files` is
 the better answer.
 :::
 
@@ -173,14 +228,16 @@ saying plainly: this mode is offered, not recommended by default.
    reach. Group Policy already covers your Windows estate; it does not cover the
    population Hortval exists for.
 
-   And the OS trust store is not the end of it: **ACME clients do not all use
-   it**. certbot reads Python's own bundle (`certifi`) and needs
-   `REQUESTS_CA_BUNDLE`; lego reads a single PEM named by `LEGO_CA_CERTIFICATES`;
-   acme.sh goes through curl and needs `--ca-bundle` or `CURL_CA_BUNDLE`. So the
-   root has to be deployed *and* each client pointed at it, on every machine.
-   Both steps are one-time work for your configuration management, and good
-   practice for any internal TLS service — but they are steps, and they are per
-   client. Each client page gives the specifics:
+   And the OS trust store is not always the end of it: some clients, or some
+   ways of installing them, read their own bundle — certbot installed with `pip`
+   or run from its Docker image reads Python's `certifi` and needs
+   `REQUESTS_CA_BUNDLE`. This is one-time work for your configuration
+   management, and good practice for any internal TLS service.
+
+   If a client refuses Hortval's certificate when it asks for one, point it at
+   a PEM file that holds your root: `REQUESTS_CA_BUNDLE` for certbot,
+   `LEGO_CA_CERTIFICATES` for lego, `--ca-bundle <file>` for acme.sh. Each
+   client page gives the specifics:
    [lego](../clients/lego.md), [certbot](../clients/certbot.md), [acme.sh](../clients/acme-sh.md).
 2. **DNS-01 with a standalone ACME client, then `mode: files`.** When you want a
    publicly-trusted certificate — so clients need no internal CA at all, which is
@@ -193,8 +250,8 @@ saying plainly: this mode is offered, not recommended by default.
 #### Setting it up
 
 For a **publicly resolvable** hostname, Hortval obtains and auto-renews its own
-HTTPS certificate directly from Let's Encrypt (via the built-in ACME `autocert`
-client). Set the bundle to `mode: letsencrypt` and enable the manager-level
+HTTPS certificate directly from Let's Encrypt, with its built-in ACME client.
+Set the bundle to `mode: letsencrypt` and enable the manager-level
 `letsencrypt:` account block; the bundle's `hosts` become the issuance whitelist.
 
 ```yaml
@@ -262,15 +319,16 @@ Support differs, and the difference matters when you pick one for option 2:
 tls-certificate-manager:
   bundles:
     - name: public
-      hosts: ["acme.example.com"]
+      hosts:
+        - "acme.example.com"
       mode: files                 # certificate obtained elsewhere, e.g. DNS-01
       local-cert-file: "/etc/hortval/fullchain.pem"
       local-key-file: "/etc/hortval/privkey.pem"
 ```
 
 :::info One failed authorization per issuance is expected
-The bundled `autocert` client always attempts `tls-alpn-01` first and cannot be
-told otherwise. That attempt fails — nothing answers it — and the client then
+The built-in client always attempts `tls-alpn-01` first and cannot be told
+otherwise. That attempt fails — nothing answers it — and the client then
 obtains the certificate over HTTP-01. You will see one invalid authorization per
 issuance in your Let's Encrypt account history. This is well inside Let's
 Encrypt's limit of 5 failed validations per hostname per hour: a certificate is

@@ -1,9 +1,11 @@
 ---
 sidebar_position: 1
-title: Overview
+title: "Overview of the Configuration File and Its Defaults"
+sidebar_label: "Overview"
+description: "Hortval reads one strict YAML file. See its top-level sections, how a request flows from policy to authority, the implicit defaults, and the workdir."
 ---
 
-# Configuration Overview
+# Configuration overview
 
 Hortval is configured with a single YAML file. The parser is strict: unknown fields, malformed YAML, and missing required relationships all cause startup to fail with an explicit error.
 
@@ -23,8 +25,12 @@ Hortval is configured with a single YAML file. The parser is strict: unknown fie
 | [`workers`](./workers) | No | Async job engine tuning |
 | [`rate-limiting`](./rate-limiting) | No | Per-IP, per-account, and duplicate-certificate rate limits |
 | [`renewal-info`](./renewal-info) | No | ACME Renewal Information (RFC 9773) — suggested renewal window |
-| [`audit`](../administration/audit) | No | Tamper-evident audit log (HMAC-chained JSONL) |
-| `workdir` | **Yes** | Base directory for runtime files — absolute, no default |
+| [`audit`](../administration/audit) | No | Tamper-evident audit trail (JSONL, one signature per line) |
+| [`acme`](./acme) | No | Timeouts and limits of challenge validation |
+| [`service`](./service) | No | Windows services: the account they run under and the groups allowed to manage them. Read by `hortval install` |
+| `installer` | No | Read by `hortval install` only; the server never reads it. It gives data and install directories, a cold-start plan or a licence key to apply ([full example](../reference/full-example.md)) |
+| `state-dir` | No | What the installation records about itself; default `%CONFIGDIR%/state` |
+| `workdir` | **Yes** | Base directory for runtime files — absolute or anchored, no default |
 
 ## Runtime Model
 
@@ -45,7 +51,7 @@ issuance-policy           ← selects allowed DNS scope and key requirements
 ```
 
 At runtime:
-1. An issuance policy is selected based on the requested identifiers and CSR
+1. When an order is created, an issuance policy is selected for its names (see [Which policy an order uses](./issuance-policies.md#which-policy-an-order-uses))
 2. The policy's DNS validation profile is used to validate challenges
 3. On finalize, the policy binding selects an authority (with failover or round-robin)
 4. The authority submits the CSR to ADCS
@@ -61,9 +67,10 @@ Hortval avoids requiring explicit configuration for common cases:
 - If `workers` is omitted → 16 workers with sensible backoff settings
 - If only one DNS profile exists → policies don't need to reference it explicitly
 - If exactly one policy and one authority exist → `policy-bindings` can be omitted entirely
-- If `rate-limiting` is omitted → safe defaults: 200 req/min/IP, 5 accounts/h/IP, 20 orders/h/account, 5 same-FQDN issuances per 7 days, 5 failed validations per (account, hostname) per hour, 30 in-flight pending authzs per account
+- If `rate-limiting` is omitted → the defaults of [Rate limiting](rate-limiting.md): 1200 requests/min per IP, 10 accounts/h per IP, 100 orders/h per account, 5 issuances of the same name set per 7 days, 5 failed validations per (account, hostname) per hour, 300 in-flight pending authorizations per account
 - If `renewal-info` is omitted → ARI is still active with default window (last third of cert lifetime, 48h wide, 6h `Retry-After`)
-- If `audit` is omitted → the tamper-evident audit log is enabled and writes to `<workdir>/audit.log` with no in-process rotation (rotation delegated to the OS)
+- If `audit` is omitted → the audit trail is enabled, in `%CONFIGDIR%/audit`, as dated segments cut every 50 MB and at each start
+- If `logs` is omitted → the log goes to stderr, which is the Windows event log for the service; `logs.dir` defaults to `%CONFIGDIR%/logs`
 
 ## `workdir`
 
@@ -71,22 +78,24 @@ Hortval avoids requiring explicit configuration for common cases:
 workdir: 'C:\ProgramData\hortval'
 ```
 
-Base directory for all runtime files: SQLite database, TLS certificate cache, log files (when `output: file`).
+Base directory for the runtime files: the SQLite database by default, the TLS
+certificate cache, the node identity marker (`server_id`) and the key of the
+built-in test CA. The audit trail, the logs and the state directory default to
+directories beside the configuration file.
 
-:::warning Required, and absolute. There is no default.
+:::warning Required. There is no default.
 A configuration that does not set `workdir` is refused at startup, and by
-`hortval validate`. Earlier releases picked a location for you; this one does
-not.
+`hortval validate`:
 
-**Why.** Every other path setting in this file already refuses to be guessed —
-all eight are rejected unless absolute or anchored (see below). `workdir` was
-the single exception, and it is the one that decides where the database, the
-node identity, the audit log and the CA key live. A default for *that* is a
-location nobody chose, that moves when the product is renamed, and that has to
-be arbitrated against the location the previous release used.
+```
+workdir is required, and must be an absolute path — there is no default.
+Set it in the configuration file, for example:
+  workdir: '/var/lib/hortval'
+or next to this configuration file, %CONFIGDIR% being its directory:
+  workdir: "%CONFIGDIR%/data"
+```
 
-These are the values previous releases used, and they remain the sensible
-choice — write the one for your platform:
+The conventional locations:
 
 | OS | Conventional location |
 |---|---|
@@ -94,58 +103,42 @@ choice — write the one for your platform:
 | Linux | `/var/lib/hortval` |
 | macOS | `~/Library/Application Support/hortval` |
 
-**Upgrading? The refusal tells you where your data is.** Until v2, startup also
-looks at the locations previous releases used — including the pre-rename
-`certeasy` ones — and, when an installation is there, names it and prints the
-exact line to paste. If both hold one, it says so and lets you choose.
-
-**Nothing is ever moved for you.** That directory holds the database, the node
-identity, the audit log and the CA key. Copying a database while opening it is
-not something a startup path should attempt, and a half-copy leaves two
-installations that both look right.
-
-An installation is recognised by its `server_id` marker, which every release
-since v0.9.0 writes. A directory holding only a `logs/` folder is not one: a
-service that started once and failed leaves exactly that, and it says nothing
-about where your data is.
+When an installation is present at the conventional location — or at the
+`certeasy` one — the refusal names it and prints the exact `workdir:` line to
+paste. If both hold one, it names both and lets you choose. An installation is
+recognised by its `server_id` marker. Nothing is ever moved for you.
 :::
 
 ## Every path must be absolute or anchored
 
-:::warning Relative paths are refused
-This corrects the documentation as much as the product. Earlier versions of this
-page stated that relative paths in other sections were resolved relative to
-`workdir`. **They were not** — they were resolved against the process working
-directory, which for a Windows service created with `sc.exe` is
-`C:\Windows\System32`, and `sc.exe` offers no field to change it.
+A relative path is refused at startup and by `hortval validate`: it would be
+resolved against the working directory of whatever process runs Hortval, and a
+Windows service created with `sc.exe` runs in `C:\Windows\System32`.
 
-On SQLite that failed loudly. On PostgreSQL or SQL Server, where the connection
-string does not depend on `workdir`, it did not: the server started perfectly well
-on a *second*, empty working directory, with a fresh node identity, a fresh audit
-chain and a regenerated fake CA. Hortval now refuses them at startup and in
-`hortval validate`.
-:::
+```
+workdir: "relative/wd" is a relative path — it would be resolved against the working directory of whatever process runs it, and a Windows service created with sc.exe runs in C:\Windows\System32. Give an absolute path, or anchor it with %CONFIGDIR%
+```
 
 A path setting is accepted when it is **absolute**, or when it starts with an
 anchor token:
 
 | Token | Expands to | Valid in |
 |---|---|---|
-| `%WORKDIR%` | the resolved `workdir` | `database.dir`, `audit.dir`, `logs.dir`, `local-pki-cache-dir`, `letsencrypt.cache-dir`, `local-cert-file`, `local-key-file` |
-| `%CONFIGDIR%` | the directory holding the configuration file | `workdir` only |
+| `%WORKDIR%` | the resolved `workdir` | `database.dir`, `audit.dir`, `logs.dir`, `state-dir`, `local-pki-cache-dir`, `letsencrypt.cache-dir`, `local-cert-file`, `local-key-file` |
+| `%CONFIGDIR%` | the directory holding the configuration file | `workdir`, and every key of the line above |
 
 ```yaml
 workdir: "%CONFIGDIR%/workdir"      # beside the config file — what `hortval init` writes
 database:
   dir: "%WORKDIR%/db.sqlite"        # holds db.sqlite
 audit:
-  dir: "%CONFIGDIR%/audit"          # holds audit.log
+  dir: "%CONFIGDIR%/audit"          # holds the audit segments
+state-dir: "%CONFIGDIR%/state"
 ```
 
-`%CONFIGDIR%` exists for `workdir` alone: it is the one path that could not use
-`%WORKDIR%`, since it *is* the working directory. Written anywhere else it is
-refused rather than left as-is — an unsubstituted token would silently create a
-directory named `%CONFIGDIR%`.
+`workdir` cannot use `%WORKDIR%`, since it *is* the working directory. Inside an
+authority's `configuration:` block, no token is substituted: write the value
+out in full.
 
 Omitting a key entirely is always safe: every default is anchored by
 construction.

@@ -1,7 +1,11 @@
 ---
 sidebar_position: 5
-title: Graceful shutdown
+title: "Graceful Shutdown, Drain Timeouts and Exit Codes"
+sidebar_label: "Graceful shutdown"
+description: "Hortval drains in-flight requests and jobs on SIGTERM, Ctrl+C or a Windows service stop, within two timeouts, and reports why it stopped through its exit code."
 ---
+
+import ServeExitCodes from '../reference/_cli/serve.exit-codes.md';
 
 # Graceful shutdown
 
@@ -9,35 +13,30 @@ Hortval stops cleanly on `SIGTERM` (Linux) and on **Ctrl+C / Ctrl+Break in a
 console** (Windows). This page describes the behaviour you can rely on, the two
 timeouts that bound it, and how to tune them.
 
-:::info Windows service support ships in v0.9.6
-Everything below applies when Hortval is stopped by something it actually
-receives. **In v0.9.5 the Service Control Manager is not one of them**: the SCM
-handshake is not implemented, so the process is killed after about thirty
-seconds with the drain unfinished, leaving `db.sqlite-wal` / `db.sqlite-shm`
-behind. On that release, ship as a console process or under a wrapper.
-
-**From v0.9.6 a service stop drains like any other.** Hortval also asks for the
-`PRESHUTDOWN` phase, which is the only way a drain survives a machine restart —
-and it declares the budget from your `workers.drain-timeout`, so what the
-service manager waits for is what you configured. See
-[Installation → Windows service](../getting-started/installation.md#windows-service)
-for the one step that has no default worth keeping: `hortval service
-preshutdown --timeout`.
-:::
+As a Windows service, a stop — `hortval stop`, `sc.exe stop`, a machine
+shutdown — drains the same way. For a machine shutdown, Windows grants the
+service a separate window, its *preshutdown timeout*; see
+[The machine shutdown window](#the-machine-shutdown-window).
 
 ## What happens on stop signal
 
-- The HTTP listener stops accepting new connections.
-- In-flight HTTP requests are allowed to finish.
-- Async work already claimed by the jobs engine (challenge validation,
-  PKI polling, ADCS calls) is allowed to finish so its result is persisted.
-- The audit log and the database stay open for the full drain so late writes
-  are never lost.
-- Once the drain is complete, the process exits.
+- The HTTP listener stops accepting new connections, and in-flight HTTP
+  requests are allowed to finish.
+- At the same time, the jobs engine stops claiming new jobs, and the jobs
+  already running (challenge validation, PKI polling, ADCS calls) are allowed
+  to finish so their result is recorded.
+- Then the audit trail writes its last records, the database is closed, and
+  the log is closed — in that order, so nothing written during the drain is
+  lost.
+- The process exits.
 
-If a handler or a job is still running when the timeouts below expire, the
-process exits anyway and that work is interrupted. Jobs that were running at
-that point are picked up on the next start (the jobs queue is durable).
+The HTTP drain and the jobs drain run **in parallel**: a stop takes as long as
+the longer of the two, not their sum. A job queued by a request that arrives
+during the drain stays in the database and runs at the next start.
+
+If a request or a job is still running when its timeout expires, it is
+interrupted and the stop carries on. A job interrupted that way is picked up
+again at the next start: the jobs queue is durable.
 
 ## The two timeouts
 
@@ -46,20 +45,8 @@ that point are picked up on the next start (the jobs queue is durable).
 | `server.shutdown-timeout` | `30s` | How long Hortval waits for in-flight HTTP requests to finish before forcing the listener to close. |
 | `workers.drain-timeout` | `30s` | How long Hortval waits for in-flight async jobs to finish before forcing them to stop. |
 
-### Invariant
-
-`server.shutdown-timeout` must be **less than or equal to**
-`workers.drain-timeout`. Hortval refuses to start otherwise:
-
-```
-server.shutdown-timeout (45s) must be ≤ workers.drain-timeout (30s):
-in-flight HTTP handlers can enqueue jobs after the engine has stopped
-draining
-```
-
-If HTTP outlasts the jobs engine, late requests can produce jobs that nobody
-runs until the next start. Keeping the HTTP timeout at most equal to the jobs
-timeout closes that window. The defaults (`30s` / `30s`) already satisfy this.
+The two are independent: either may be the longer one, and `hortval validate`
+accepts any pair.
 
 ## Configuration
 
@@ -77,58 +64,107 @@ workers:
 
 Both fields accept Go duration syntax (`s`, `m`, `h`).
 
+## The machine shutdown window
+
+On Windows, a machine shutdown gives the service a window of its own: the
+service's *preshutdown timeout*, stored in its registration. What the
+configuration needs is:
+
+```
+window = the longer of server.shutdown-timeout and (workers.drain-timeout + 5s), plus 10s
+```
+
+With the defaults, that is `30s + 5s + 10s` = **45 s**. The 5 s let the last
+job writes finish; the 10 s cover closing the audit trail, the database and the
+log.
+
+Read the current window:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown
+```
+
+```
+hortval: preshutdown timeout is 45s
+```
+
+The window lives in the registration, not in `config.yml`. `hortval install -f`
+raises it when the configuration needs more, and says so:
+
+```
+done          : preshutdown      a machine shutdown now leaves hortval 1m10s to drain
+```
+
+It never shortens a longer one:
+
+```
+ok            : preshutdown      a machine shutdown already leaves hortval 1m10s to drain, and 45s is what its budget needs
+```
+
+To set it to exactly what the installed configuration needs, in either
+direction, run from an elevated console:
+
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" service preshutdown --set
+```
+
+```
+hortval: preshutdown timeout is 1m10s
+hortval: preshutdown timeout set to 45s
+``` See
+[Workers → Windows: a machine shutdown has its own budget](../configuration/workers.md#windows-a-machine-shutdown-has-its-own-budget).
+
 ## Tuning
 
-- **Slow PKI backend (ADCS enrollment latency).** Raise both timeouts
-  together (e.g. `60s` / `60s`) so a final issuance has time to complete
-  before the engine is forced down.
+- **Slow PKI backend (ADCS enrollment latency).** Raise `workers.drain-timeout`
+  (e.g. `60s`) so a final issuance has time to complete before the engine is
+  forced down, then realign the machine shutdown window.
 - **Fast rotation, ephemeral instances.** The defaults are appropriate; don't
   lower them below `10s` or you will routinely interrupt healthy work.
-- **Stay below your service supervisor's own stop timeout.** Both systemd
-  (`TimeoutStopSec`, default `90s`) and the Windows Service Control Manager
-  send a hard kill after their own deadline. Keep `shutdown-timeout` and
-  `drain-timeout` comfortably below it.
+- **Under a supervisor other than the Windows service manager**, keep both
+  timeouts below that supervisor's own stop deadline (`TimeoutStopSec` for
+  systemd, `90s` by default): it kills the process when it expires.
 
 ## In-flight ACME requests
 
-A long ACME operation (challenge validation, PKI poll) is allowed to keep
-running for the full `shutdown-timeout`. This is intentional — interrupting
-mid-request would leave the order in an awkward state for the client. If you
-need a hard ceiling on individual request duration, use `server.write-timeout`
-(default `30s`).
+An ACME request already being answered is allowed to finish, for up to
+`shutdown-timeout`. Challenge validation and PKI polling are jobs, bounded by
+`drain-timeout`. To cap how long one response may take, use
+`server.write-timeout` (default `30s`).
+
+A job that was queued but not yet started stays in the database and runs at the
+next start. A certificate finalized just before a stop is issued then. A client
+that was polling for it during the stop fails (certbot:
+`Connection refused`, exit `1`).
 
 ## Exit codes
 
 Hortval says why it stopped through its exit code — in a console on every
 platform, and, as a Windows service, through the fields a service manager reads.
 
-:::info Ships in v0.9.6
-The `4` code and the Windows service reporting below arrive with native service
-support. In v0.9.5, `serve` runs as a console process and uses `0`, `1` and `2`.
-:::
+<ServeExitCodes />
 
-| Code | Meaning |
-|---|---|
-| `0` | Stopped cleanly, after having served. |
-| `1` | Refused to start, or stopped on an error. The reason is on stderr and in the configured log: an invalid configuration, a database this binary will not touch, a licence that does not permit boot. |
-| `2` | The command line was wrong — an unknown flag, or a `--trace` file that could not be opened. |
-| `4` | Stopped before it ever served. Something asked it to stop — a service stop, or Ctrl+C — while it was still starting. |
+On `1`, the reason is on stderr and in the configured log: an invalid
+configuration, a database this binary will not touch, a licence that does not
+permit boot. `2` also covers a `--trace` file that could not be opened.
 
-`4` exists so that "never started" is not reported as "ran, then stopped". A
-service manager reads the code on its own, with no log in front of it: without a
-distinct value, a boot interrupted after ten seconds looks exactly like a clean
-overnight run.
+`69` to `72` belong to `hortval start`, which starts the registered service and
+follows its boot; it answers `1` when the service is stopped during the boot it
+follows. See [Start, stop, status](start-stop-status.md#start).
 
 ### As a Windows service
 
 These are **service-specific** codes, not Win32 error codes. A stopped service
-reports two fields, and both matter:
+reports two fields, `WIN32_EXIT_CODE` and `SERVICE_EXIT_CODE`:
 
-- `WIN32_EXIT_CODE` is `1066` — `ERROR_SERVICE_SPECIFIC_ERROR`. It always means
-  "the number that describes this failure is in the other field".
-- `SERVICE_EXIT_CODE` carries the value from the table above.
-
-A `WIN32_EXIT_CODE` of `0` means the service stopped with no error at all.
+- `1066` (`ERROR_SERVICE_SPECIFIC_ERROR`) in `WIN32_EXIT_CODE` means the code is
+  in `SERVICE_EXIT_CODE`, from the table above. A service that dies without
+  anyone stopping it shows this, including a start that fails at a machine
+  restart.
+- `0` in both fields follows a stop someone asked for, even during the start, so
+  the recovery actions do not restart a service you just stopped. It also
+  follows a start that `hortval start` was following and that refused for good:
+  that command's exit code gives the refusal.
 
 Two values you may see there are written by Windows, not by Hortval:
 

@@ -1,13 +1,15 @@
 ---
 sidebar_position: 10
-title: License
+title: "License Settings for Online Checks and Offline Mode"
+sidebar_label: "License settings"
+description: "The license section sets how Hortval checks and renews its license online, through a proxy if needed, or runs it offline for air-gapped networks."
 ---
 
-# License Configuration
+# License settings
 
 The `license` section controls optional online checks and auto-renew behavior.
 
-License activation is done with a CLI subcommand — either `hortval license register <license-key>` (e.g. `CRT-…`) for online registration, or `hortval license install <path>` to import a `.lic` file. On first start the server prints its **installation key** (`INST-…`) in the logs; you'll need it to download a `.lic` from the portal. See [Getting Started / License](../getting-started/license) for the full flow.
+License activation is done with a CLI subcommand — either `hortval license register --env <env> <license-key>` (e.g. `CRT-…`) for online registration, or `hortval license install <path>` to import a `.lic` file. `hortval install` prints the **installation key** (`INST-…`), and `hortval status` shows it; you'll need it to download a `.lic` from the portal. See [Getting Started / License](../getting-started/license) for the full flow.
 
 ## Configuration
 

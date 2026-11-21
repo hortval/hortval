@@ -1,6 +1,8 @@
 ---
 sidebar_position: 7
-title: Server
+title: "Configuring the ACME Endpoint's Address and Public URL"
+sidebar_label: "Server"
+description: "The server section sets the address Hortval listens on, the public URLs ACME clients use, and the HTTP timeouts and request size limit."
 ---
 
 # Server
@@ -30,13 +32,13 @@ server:
 | Field | Default | Required | Description |
 |---|---|---|---|
 | `url` | — | Yes | Public URL(s) ACME clients use to reach Hortval. Used to build all ACME directory links. |
-| `listen` | `0.0.0.0:8443` | Recommended | Address and port to listen on. |
+| `listen` | `0.0.0.0:8443` | Recommended | Address and port to listen on. Always `host:port` — `:8443` for every interface, `10.0.0.5:8443` for one. The port must be a number, and an IPv6 address is bracketed (`[::1]:8443`). A value of another shape is refused at startup and by `hortval validate`. |
 | `read-header-timeout` | `5s` | No | Timeout for reading request headers. |
 | `read-timeout` | `10s` | No | Timeout for reading the full request body. |
 | `write-timeout` | `30s` | No | Timeout for writing the response. |
 | `idle-timeout` | `60s` | No | Keep-alive idle connection timeout. |
-| `max-body-bytes` | `1048576` (1 MB) | No | Maximum request body size. |
-| `shutdown-timeout` | `30s` | No | Graceful shutdown wait time. Must be ≤ `workers.drain-timeout`. See [Graceful shutdown](../administration/shutdown.md). |
+| `max-body-bytes` | `1048576` (1 MiB) | No | Maximum size of a request body. A value below `524288` (512 KiB) is refused: a request carrying a large signature, such as a post-quantum one, would not fit. A request larger than this limit is refused with `413` (`malformed`). |
+| `shutdown-timeout` | `30s` | No | How long a stop waits for in-flight HTTP requests. It runs in parallel with `workers.drain-timeout`, and the longer of the two bounds the stop. See [Graceful shutdown](../administration/shutdown.md). |
 | `remote-ip-header` | — | No | Header to trust for the client IP (e.g. `X-Forwarded-For`). Only used if `trusted-proxies` is set. |
 | `trusted-proxies` | — | No | CIDR ranges of trusted reverse proxies. |
 

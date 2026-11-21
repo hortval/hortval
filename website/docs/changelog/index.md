@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: Changelog
+title: "Changelog of Every Release Since Certeasy 0.9.0"
+sidebar_label: "Changelog"
+description: "Every Hortval release, and the Certeasy releases before it: what each one adds, fixes and breaks, and what to do when you upgrade."
 ---
 
 # Changelog
@@ -17,9 +19,12 @@ title: Changelog
   drain budget it announces is the one you configured in
   `workers.drain-timeout`.
 
-  A failed start is now distinguishable from a clean stop: `sc query` shows
-  `WIN32_EXIT_CODE 1066` with a service-specific code, where a normal stop shows
-  `0`. Code `4` means the service was stopped before it ever served.
+  A failed start says why. Followed by `hortval start`, the refusal is that
+  command's exit code. Without a console following it, as at a machine restart,
+  `sc query` shows `WIN32_EXIT_CODE 1066` with the code in `SERVICE_EXIT_CODE`.
+
+  The `service:` section, the account it runs as and the group you can allow to
+  start it: [Windows services](../configuration/service.md).
 
 - **Under the service manager, messages go to the Windows event log.** `stderr`
   and `stdout` resolve there — the SCM attaches no console, so a write to stderr
@@ -27,6 +32,24 @@ title: Changelog
   is the one place a plain-text message matters most. `output: file` is never
   redirected, and neither is anything running under NSSM, a scheduled task or a
   redirected `.bat`, where stderr is a real pipe somebody arranged.
+
+- **Every command's help was rewritten for whoever runs the product.** Each one
+  now states what it CHANGES — or that it changes nothing — whether it is safe
+  to run again, and what is left behind if it stops partway. Design rationale,
+  internal references and ticket numbers are gone from all of them.
+
+  `hortval -hh` opens with **the words this product uses** — the resident, the
+  control service, a zone, a corridor, the marker, a window — each explained
+  once, in one place. Several commands were readable only if you already knew
+  those words.
+
+  Two corrections worth naming, because they may change what you do:
+  `hortval service credentials` now says plainly that it does NOT change the
+  account's password, only what the services are told it is — change it in your
+  directory first. And `hortval install` and `hortval uninstall` no longer claim
+  that elevation is always required: it is needed to register the services, so a
+  configuration that declares no service account does not need an elevated
+  console.
 
 - **`logs.format` decides from the destination when you leave it empty**: text on
   the event log, json everywhere else. A value you write is honoured everywhere.
@@ -65,9 +88,113 @@ title: Changelog
 - **`hortval service preshutdown`** reads, and sets, the window Windows grants a
   service at machine shutdown. The default for a service nobody configured is ten
   seconds — shorter than the drain most installations want, and nothing reports
-  the truncation. Set it at install time.
+  the truncation. `hortval install` sets it from the configuration, and
+  `--set` realigns it after a timeout changes: see
+  [The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window).
+
+- **Hortval serves ECDSA and RSA clients from one issuance policy.** An authority
+  can now declare the key its own template signs, so two pinned templates no
+  longer need a policy each with the DNS scope copied into both:
+  [Serving both EC and RSA clients](../configuration/adcs.md#serving-both-ec-and-rsa-clients).
+
+  Existing configurations keep working unchanged.
+
+- **One ACME account can serve a whole fleet**, such as cert-manager on a
+  Kubernetes cluster. The per-account defaults of `rate-limiting` are raised:
+
+  | key | before | now |
+  |---|---|---|
+  | `order-creation.orders-per-account-per-hour` | 20 | 100 |
+  | `order-creation.order-burst` | 5 | 20 |
+  | `order-creation.san-budget-per-account-per-hour` | 100 | 300 |
+  | `pending-authorizations.max` | 30 | 300 |
+
+  A configuration that sets these keys keeps its values.
+
+- **An identical `newOrder` receives the pending order** of the same account
+  instead of a new one, when that order has at least one hour left and all its
+  authorizations are still pending. It consumes no order token, no name budget
+  and no pending-authorization quota, and the audit trail records `order.reuse`:
+  [Order reuse](../configuration/rate-limiting.md#order-reuse).
+
+- **The terms of service are yours to set.** `acme.terms-of-service` names the
+  URL of your certificate policy: it is announced in the directory, and an
+  account request that does not agree to it is refused. Left empty, the default,
+  no agreement is asked. See [ACME](../configuration/acme.md).
+
+- **One schema migration, additive**: it stores the part of an error the client
+  is shown on orders, authorizations and challenges, and indexes the
+  pending-authorization quota per account. A restart applies it. With
+  `database.noddl: true`, `hortval migrate --sql` writes the script for your DBA
+  before the upgrade: [Migrations](../administration/migrations.md).
+
+- **A client can deactivate an authorization** (RFC 8555 §7.5.2). Its order, if
+  still `pending` or `ready`, becomes `invalid`; the audit trail records
+  `authorization.deactivate`. Caddy does this for an order it abandons.
+
+- **Every certificate the CA returns is checked before it is delivered**: the
+  key it certifies, its names, its usages, whether it is a CA certificate, its
+  signature, whether it authenticates as a directory account, its issuance
+  policies and its critical extensions. A certificate that fails is not
+  delivered: it is revoked at the CA, and its authority is blocked until you
+  unlock it. In `pki` mode, Hortval's own HTTPS certificate goes through the same
+  check. See [What the authority returns](../configuration/authorities.md#what-the-authority-returns).
+
+- **`hortval authority`** shows the state of each authority and the certificates
+  refused under it, revokes those certificates, unlocks an authority, and asks
+  the CA for a test certificate with `issue`. `hortval adcs check --issue` runs
+  the same test after its checks. See [Refused certificates and blocked
+  authorities](../administration/authority.md).
+
+- **`hortval adcs check` reads the template's usages and issuance policies.** A
+  template that grants more than the authority issues is reported as `[!!]`, and
+  one that needs a CA manager's approval as `[WARN]`. See
+  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
+
+- **`hortval uninstall --rights --account <account>`** removes the right to log on
+  as a service from the account you name, and needs no configuration. See
+  [The right to log on as a service](../administration/uninstall.md#the-right-to-log-on-as-a-service).
+
+- **In `files` mode, each reload of the server certificate is written to the
+  log**, and a certificate and key pair that cannot be used is reported once for
+  each change. See [TLS certificate manager](../configuration/tls.md).
+
+- **Every audit line is signed**, and a trail can be checked without the
+  database: `hortval audit verify -dir <directory> -trust <fingerprint>`.
+  `hortval audit keys` prints the fingerprint in use. The key rotates on its own
+  within a month, and each rotation means handing the new fingerprint over. See
+  [The signing key](../administration/audit.md#the-signing-key).
+
+- **`hortval adcs check` answers as the service account**, and checks that it may
+  enroll on the certificate template, groups expanded the way the CA expands
+  them. A template it may not enroll on is a `[FAIL]`, exit `1`. `--operator`
+  probes as you. `hortval install` runs the same check. See
+  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
+
+- **`hortval diag` checks what a start needs** — the directories, the identity,
+  the database, the configuration's rules, the CA and the template — for you
+  and for the service account, and changes nothing. The same checks run at every
+  start of the service. See [diag](../administration/diag.md).
+
+- **`service.adcs-preflight` says when `certutil.exe` may run**: at every start
+  (`boot`, the default), only when you ask (`on-demand`), or `never`. See
+  [When certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run).
+
+- **`acme.account-key` sets which keys an ACME account may use.** A list of key
+  types and a minimum RSA size. Left out, it accepts what Hortval already accepted,
+  so no client is refused. A narrower setting applies to existing accounts too, and
+  `hortval status` counts the accounts it would refuse before you restart. The
+  first start of 0.9.6 records the key type of existing accounts, by itself. See
+  [ACME account keys](../configuration/acme.md#acme-account-keys).
 
 ### Fixes
+
+- **A request with a bad signature was refused with a type RFC 8555 does not
+  define.** Every JWS refusal was `400 badJWS`. A signature that does not verify,
+  or a malformed JWS, is now `400 malformed`, with the cause in the detail; a
+  signature algorithm the server does not verify is `400 badSignatureAlgorithm`,
+  with the `algorithms` it accepts; an account the server cannot read is
+  `500 serverInternal`, to be retried. lego, certbot and acme.sh are unaffected.
 
 - **An `http-01` challenge answered with a redirect to `https` could never be
   validated.** The probe spoke only port 80 and followed at most one hop, on the same
@@ -131,95 +258,150 @@ title: Changelog
   name that simply does not exist is not a warning: it is reported on the
   challenge, where the client reads it.
 
+- **An order of more than 30 names was refused every time** with the default
+  limits, although the default issuance policy accepts 100. The defaults now
+  admit three orders of 100 names.
+
+- **A client that failed before answering its challenge piled up pending
+  orders**, one per run — certbot on a timer while port 80 is taken. Each kept
+  its authorizations on the account's quota. The identical order is now handed
+  back.
+
+- **A failed challenge ends its authorization and its order at once.** The first
+  attempted challenge that fails makes the authorization `invalid`, whatever its
+  other challenges, and the order with it (RFC 8555 §7.1.6). A client that tried
+  TLS-ALPN-01 and failed waited for the order to expire before trying again; it
+  now sees the failure and can retry with another challenge. The authorizations
+  of a failed order no longer count against `pending-authorizations.max`.
+
+- **An order larger than a per-account limit on its own** is refused with
+  `400 malformed` ("split it into smaller orders"), not with a `429` that invited
+  the client to retry.
+
+- **An account request without agreement to the terms was refused with a type
+  that does not exist** (`termsOfServiceRequired`). It is now
+  `userActionRequired` (RFC 8555 §7.3.3), with the terms in `instance` and a
+  detail that says which option of the client accepts them.
+
+- **An account the server does not know answered `400 badJWS`.** It now answers
+  `400 accountDoesNotExist` (RFC 8555 §7.3), which is what a client acts on: after
+  a reinstallation, Caddy registers a new account by itself; certbot, lego and
+  acme.sh need the gesture on their page.
+
+- **`finalize` on an order that is not `ready` answers `403 orderNotReady`** in
+  every case (RFC 8555 §7.4). An order that was `processing`, `valid` or
+  `invalid` answered `200`.
+
+- **`server.max-body-bytes` had no effect.** It now applies to every request,
+  and a request larger than the limit is refused with `413` (`malformed`).
+
 ### Security
 
-- **Five dependencies updated, and each was reviewed before it was taken**:
-  `golang.org/x/net` v0.60.0, `golang.org/x/crypto` v0.57.0, `golang.org/x/sys`
-  v0.48.0, `golang.org/x/text` v0.42.0, `golang.org/x/sync` v0.23.0. The review
+- **The Go toolchain moves from 1.26.9 to 1.26.11.** It carries two
+  standard-library advisories. `GO-2026-6809` adds a refusal list to
+  certificate verification, so a known-compromised intermediate no longer
+  verifies; Hortval verifies certificates on its outbound HTTPS, the licence
+  backend among them. `GO-2026-6859` concerns the HTTP server and is not
+  reachable from Hortval's code; it is taken all the same.
+
+- **Six dependencies updated, and each was reviewed before it was taken**:
+  `golang.org/x/net` v0.62.0, `golang.org/x/crypto` v0.58.0, `golang.org/x/sys`
+  v0.50.0, `golang.org/x/text` v0.44.0, `golang.org/x/sync` v0.25.0,
+  `github.com/miekg/dns` v1.1.73. The review
   reads the code diff rather than the release notes, checks the repository each
   version was published from, and verifies that no new supplier entered the
-  binary — it carries the same set of modules as before, with only those five
+  binary — it carries the same set of modules as before, with only those six
   versions moved. The SBOM shipped beside each artefact states that set.
-
-  That analysis of the incoming changes — the diffs themselves, where each
-  version was published from, and the module set the binary ends up with — was
-  carried out with Claude Opus 5.
 
 ### Breaking changes
 
-- **Three path keys name a DIRECTORY now, and the old names are refused.**
-  `audit.path` becomes `audit.dir`, `logs.file` becomes `logs.dir`, and
-  `database.path` becomes `database.dir`. The file inside each one has a fixed
-  name — `audit.log`, `hortval.log`, `db.sqlite` — so the directory is what
-  carries the permissions, and every rotated segment inherits them.
+**Hortval now installs and runs as a Windows service.** An installation run from
+a folder moves to the service once, keeping its data, its ACME accounts and its
+licence: follow
+[Upgrading → From a folder to the service, step by step](../upgrading.md#from-a-folder-to-the-service-step-by-step).
+The configuration changes below are part of that procedure, and
+`hortval validate -f <config>` names each one. If nothing at your site scripts
+Hortval, the last group does not concern you.
 
-  The reason is not tidiness. Permissions live on a directory: on a file they have
-  to be placed one at a time, after the fact, on something that does not exist yet
-  when the installer runs. And the audit log and the application log default into
-  the working directory, which `hortval install` locks to the service account —
-  so the two files an operator needs in order to audit anything were the two
-  files an operator could not read. They are now their own zone, beside the
-  configuration rather than inside the working directory.
+#### In your configuration
 
-  **A configuration carrying any of the three old keys will not load.** The binary
-  names the replacement and what to move. Nothing is moved for you: the audit log,
-  the application log and their dated segments stay where they are, and a chain
-  left behind is never walked — so move `audit.log` and its segments into
-  `audit.dir` if you want `hortval audit verify` to keep seeing your history. See
-  [Upgrading](../upgrading.md).
+- **`workdir` may not be the directory holding the configuration.** Put it
+  below: `workdir: "%CONFIGDIR%/workdir"`, which is what `hortval init` writes.
+- **`database.path`, `audit.path` and `logs.file` become `database.dir`,
+  `audit.dir` and `logs.dir`**, each naming the directory that holds the files.
+  The audit trail and the application log now default to `%CONFIGDIR%/audit` and
+  `%CONFIGDIR%/logs`. Nothing is moved for you.
+- **`database.dsn` is refused for SQLite.** Use `database.dir`. PostgreSQL and
+  SQL Server keep `dsn`.
+- **An issuance policy's `max-san` may not exceed the per-account limits.** A
+  configuration copied from the full example of earlier releases (`max-san: 50`
+  with `pending-authorizations.max: 30`) is affected. Raise the limit the message
+  names, or remove the `rate-limiting` keys you did not mean to set: the new
+  defaults fit any `max-san` up to 300.
+- **Three settings few configurations carry are refused**: a DNS profile whose
+  `mode` is not `local`, or with `authoritative: true` and no `dns-server`; Any
+  Purpose or Certificate Request Agent in an EKU list; `server.max-body-bytes`
+  below `524288`.
 
-- **An existing SQLite database stops the server until you move it.** The new
-  `database.dir` defaults to `<workdir>/db.sqlite` — a *directory* carrying the
-  name the file used to have. On an installation that never set `database.path`,
-  that name is already taken by the database file, so startup stops with
-  `db.sqlite exists and is not a directory`.
+#### Beyond the configuration
 
-  That collision is deliberate, and it is the whole point: the alternative was a
-  server that silently created an empty database at a new address, minted a fresh
-  installation identity, and left the real data beside it unreferenced.
+- **An existing SQLite database moves into its directory**, or the server does
+  not start; `hortval validate` does not see it. See
+  [Move the SQLite database into its new directory](../upgrading.md#move-the-sqlite-database-into-its-new-directory).
+- **A certificate whose usages are not exactly those of its authority is
+  refused**, and the authority is blocked. By default an authority issues Server
+  Authentication alone, so a template that adds Client Authentication stops
+  issuance. Run `hortval adcs check` after installing: see
+  [The template's usages must be those the authority issues](../upgrading.md#the-templates-usages-must-be-those-the-authority-issues).
+- **The 0.9.5 audit trail is not checked by this release**, which signs every
+  line. Keep the old trail as an archive, with the 0.9.5 binary to verify it.
+- **An order and its authorizations live 24 hours, not 7 days.** Where the
+  DNS-01 record is placed by hand, the client must answer within that time.
+- **`hortval uninstall --all` keeps the right to log on as a service**, which
+  other services may use. `hortval uninstall --rights` removes it.
 
-  **The file inside keeps its name**, so nothing is renamed — move the three
-  files, directory and all:
+#### Only if you scripted Hortval
 
-  ```powershell
-  cd <workdir>
-  New-Item -ItemType Directory moved
-  Move-Item db.sqlite, db.sqlite-wal, db.sqlite-shm moved
-  Rename-Item moved db.sqlite
-  ```
+- **Exit codes follow one table.** Every command returns `0` when it did what
+  was asked, `1` when it refused before acting, `2` for a bad invocation, `3`
+  when it refused and a flag overrides the refusal (a preview without
+  `--confirm` included), and `4` when a step acted and a later one stopped.
+  `5`–`7` and `69`–`72` mean what each command's help says. The `Exit codes:`
+  block of `hortval <command> -h` is authoritative. A script that treats any
+  non-zero exit as a failure keeps working.
 
-  Move **all three**, or the database reads as absent.
+  <details>
+  <summary>The exit codes that changed</summary>
 
-- **`database.dsn` is no longer accepted for SQLite.** Use `database.dir`, which
-  names the directory holding the database; the file inside is always
-  `db.sqlite`. PostgreSQL and SQL Server keep `dsn` unchanged.
+  | situation | was | now |
+  |---|---|---|
+  | `hortval validate` refuses the configuration, or cannot find or read it | `2` | `1` |
+  | `hortval migrate` stopped partway; running it again finishes | `1` | `4` |
+  | `hortval backup create --allow-incomplete` produced a backup whose integrity check failed | `2` | `7` |
+  | `hortval cold-start extend` or `hortval license force-grace` without `--confirm`: a preview, nothing written | `0` | `3` |
+  | `hortval init -o <file>` where the file already exists | `1` | `3` |
+  | `hortval license install` / `refresh`: the licence verifies, but its entitlements do not fit the configuration | `1` | `3` |
+  | `hortval service eventlog`: the event log source is not registered | `1` | `6` |
+  | a Windows-only command naming a service it cannot open, or run on a host with no service manager | `2` | `1` |
 
-  A hand-written SQLite DSN yields `journal_mode=delete`, `foreign_keys=0` and
-  `busy_timeout=0`, where the connection string Hortval builds yields `wal`, `1`
-  and `10000`. The key was never documented for SQLite; a configuration carrying
-  it is now refused by `hortval validate` and at startup.
+  </details>
 
-- **`hortval migrate` exits 4, not 1, when a migration stops partway.** Exit 1
-  now means the run was refused *before* anything was applied and the schema is
-  untouched; exit 4 means part of the batch is in place and re-running finishes
-  it, already-applied migrations being skipped by version.
+- **A command is required.** `hortval` on its own, or `hortval -f config.yml`,
+  no longer starts the server: it prints the short help and exits `2`. Start it
+  with `hortval serve -f <config>`, as the registered services do.
+- **An argument a command does not take is refused**, with exit `2`.
+  `hortval serve config.yml` answers *did you mean `-f config.yml` ?*
+- **`hortval -h` lists the commands; `hortval -hh` prints everything.** A script
+  reading the full top-level help should call `-hh`.
+- **`boot.log` is no longer written.** Read the configured log, or the Windows
+  event log when Hortval runs as a service.
+- **Audit lines changed format.** `schema` is `"2"`, `mac` became `sig`,
+  `prev_mac` became `prev`, and each line carries `server_id`. A parser reading
+  the old fields must read the new ones.
+- **The audit trail is cut into 50 MB segments by default**
+  (`audit.rotate.max-size-mb` was `0`). A collector watching the file
+  `audit.log` should watch its directory: closed segments sit beside it.
 
-  The two used to share exit 1, so a deployment script could not tell "nothing
-  happened" from "the schema is half migrated" — opposite situations, opposite
-  next moves. **If a script treats any non-zero exit of `hortval migrate` as a
-  failure, it keeps working.** If it branches on exit 1 specifically, it now
-  misses the partial case. `hortval migrate -h` lists every code the verb
-  returns.
-
-- **`boot.log` is gone.** Hortval used to write a file of that name in the work
-  directory for the messages produced before the configuration was read — on a
-  guessed path, before knowing whether the account could create it.
-
-  Those messages now go to the destination the operator named, and to the
-  Windows event log when running as a service. **If your monitoring or your
-  runbooks read `boot.log`, they read a file that is no longer written.** There
-  is no replacement path to point them at: read the configured log, or the event
-  log.
 ## v0.9.5.1 - 2026-10-09
 
 *A security patch on v0.9.5.*
@@ -429,7 +611,7 @@ for:
   escalation vector **structurally impossible to request rather than filtered**
   — a distinction that matters on an ADCS deployment. It bounds what a client
   can ask for, not what your CA can issue; the template remains yours to
-  harden. See [Certificate Security Model](../security/certificate-model.md).
+  harden. See [Certificate security model](../security/certificate-model.md).
 - **JWS algorithm confusion has no landing point.** The verifier is selected on
   key type, each verifier re-reads the protected header and requires an exact
   algorithm with a matching curve, and there is **no HMAC verifier and no `none`

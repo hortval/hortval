@@ -1,7 +1,11 @@
 ---
 sidebar_position: 3
-title: Migrations
+title: "Database Migrations and the hortval migrate Command"
+sidebar_label: "Migrations"
+description: "Hortval carries its schema in the binary. A restart applies only additive migrations; the rest waits for hortval migrate, or a SQL script for your DBA."
 ---
+
+import MigrateExitCodes from '../reference/_cli/migrate.exit-codes.md';
 
 # Migrations
 
@@ -67,7 +71,10 @@ RFC 8555, not our API. certbot, acme.sh, lego, Caddy and Traefik are unaffected
 by any Hortval version: an upgrade touches the server, never the fleet that talks
 to it. That is the reason everything below is affordable.
 
-**From 1.0.0 onward, no release asks you to edit your configuration.** The
+**From 1.0.0 onward, you do not rewrite your configuration by hand.** A release
+can still need a configuration change. When it does, Hortval converts your file
+for you and keeps a copy of the original, and the changelog lists the change
+under **Breaking changes**. The
 schema does keep evolving — a new capability usually needs a new table or column
 — but **that is not a break**: nothing you wrote stops working, and no client of
 yours is reconfigured.
@@ -80,10 +87,16 @@ the gate exists so a restart nobody decided cannot pick it for you.
 A minor adds capability, a patch fixes. Either way the upgrade is the same three
 steps: back up, replace the binary, restart.
 
-Each minor is supported for **twelve months**. Security fixes ship in the current
-release, and upgrading is how you receive them. If we do introduce a breaking
-change, the fix is **backported** to the minors still inside their twelve months:
-the backport is the price of our own break, not a service you have to ask for.
+Security fixes ship on the **latest minor release**. The previous minor keeps
+receiving them for **three months** after the next one is released, so you have
+that long to plan the upgrade. After that, you receive them by upgrading — the
+same three steps as any other upgrade.
+
+Every capability a minor release adds can be switched off. Upgrading to receive a
+fix never forces a new behaviour on you.
+
+If a fix has to change behaviour — a check that used to pass now refuses — its
+[changelog](../changelog/) entry lists it under **Breaking changes**.
 
 **Before 1.0.0 — that is, today — the 0.9.x series still asks you to edit your
 configuration.** v0.9.4 and v0.9.5 carry fourteen breaking changes between them,
@@ -99,30 +112,35 @@ prints what to write"*. The few exceptions are operational rather than syntactic
 external rotation of the audit file was withdrawn, and `logs.file` and
 `audit.path` became naming bases rather than file names.
 
-So what stops at 1.0.0 is not "breaking your system" but **"asking you to edit
-your configuration again"**. Every [changelog](../changelog/) entry until then
-carries its own "Breaking changes" section and an upgrade guide.
+So what changes at 1.0.0 is not that nothing ever breaks, but that **you no
+longer make these edits by hand**. **v0.9.6 is the last release where you do.**
+Every [changelog](../changelog/) entry until then carries its own "Breaking
+changes" section and an upgrade guide.
+
+**Security fixes before 1.0.0 ship on the latest 0.9.x only.** They come as a
+patch with a fourth number, which changes nothing but the fix: replace the binary
+and restart. v0.9.5.1 was the first: a crash of the HTTP/2 server Hortval exposes
+on its ACME listener, reachable without authentication (Go advisory GO-2026-6617,
+closed by the Go 1.26.9 toolchain). An older 0.9.x does not receive them, so
+staying on one means planning the configuration edits of the upgrade instead. The
+support described above starts with 1.0.0.
 
 ## `hortval migrate`
 
 ```bash
-hortval migrate [-f <config>] [--confirm] [--sql]
+hortval migrate [-f <config>] [--confirm] [--sql [-o <file>]]
 ```
 
 | Flag | Effect |
 |---|---|
 | `--confirm` | Acknowledges a backup. Required only for a breaking migration. |
-| `--sql` | Writes the SQL to standard output and applies **nothing**. |
+| `--sql` | Writes the SQL to standard output and applies **nothing**. Implied by `database.noddl`. |
+| `-o <file>` | With `--sql`: writes the SQL to this file instead (UTF-8; refuses to overwrite an existing file). |
 
-| Exit | Meaning |
-|---|---|
-| `0` | Applied, or nothing to do |
-| `1` | Failed — the schema may be partially migrated |
-| `2` | Bad invocation |
-| `3` | Refused: a breaking migration is pending and `--confirm` was not given |
+<MigrateExitCodes />
 
 Exit `3` is distinct so a deployment script can tell a failure from a missing
-confirmation.
+confirmation, and `4` from `1` tells whether anything was applied.
 
 Each migration runs in its own transaction: an interrupted run leaves a coherent
 prefix and re-running resumes where it stopped.
@@ -177,14 +195,14 @@ Database schema in use  schema=public
 ```
 
 Two instances pointed at the same database **and the same schema** share their
-data. That is a valid multi-node deployment, and an accident that looks identical
+data. That is an Active / Passive pair; it is also what an accident looks like
 from the database's side. For two separate installations, give each one a schema:
 
 ```yaml
 # PostgreSQL — the default search path sends every installation to `public`
 database:
   driver: postgres
-  dsn: "postgres://hortval:secret@db01:5432/shared?options=-csearch_path%3Dhortval"
+  dsn: "postgres://hortval:secret@db01:5432/shared?search_path=hortval"
 ```
 
 On SQL Server the schema comes from the database user, not the connection string:

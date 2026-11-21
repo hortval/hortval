@@ -1,6 +1,8 @@
 ---
 sidebar_position: 1
-title: FAQ
+title: "Microsoft ADCS and ACME: Frequently Asked Questions"
+sidebar_label: "FAQ"
+description: "How to run Hortval with an RSA-only ADCS template, what an order refused with \"does not match this order\" means, and why SmartScreen blocks the binary."
 ---
 
 # Frequently asked questions
@@ -28,8 +30,8 @@ tls-certificate-manager:
 See [TLS certificate manager → Key type](../configuration/tls.md#key-type).
 
 **2. Certificates issued to ACME clients.** Here the *client* generates the key,
-so the key type is chosen on the client, not in Hortval. Most clients default to
-ECDSA (or RSA 2048), which an RSA-4096 template rejects — set it explicitly:
+so the key type is chosen on the client, not in Hortval. certbot, lego and acme.sh
+default to ECDSA P-256, which an RSA-4096 template rejects — set it explicitly:
 
 | Client | Option |
 |---|---|
@@ -44,6 +46,9 @@ with a clear message rather than forwarded and denied opaquely by the CA:
 ```yaml
 issuance-policies:
   - name: adcs-rsa
+    dns:
+      allow:
+        - ".corp.internal/3"
     signature:
       allowed-algorithms:
         - "RSA-SHA256"
@@ -66,6 +71,18 @@ without affecting your other templates. Run
 to confirm the template is published and see its key requirement before you
 start the server.
 :::
+
+## A client's order fails with "does not match this order — contact your Hortval administrator" {#refused-certificate}
+
+The CA returned a certificate that Hortval does not deliver, usually because the
+template issues more than the authority allows. The certificate is revoked at
+the CA, and the authority is blocked until you unlock it, so the next orders
+fail too, with *"no certificate authority of this server can take this
+request"*.
+
+`hortval authority list` names the check that failed. Each check, its usual
+cause and its fix, in the template or in the configuration, are on
+[Refused certificates and blocked authorities](../administration/authority.md#fix-the-cause-then-unlock).
 
 ## Windows refuses to run the binary on my server, and there is no way to continue {#smartscreen-no-bypass}
 
@@ -95,8 +112,8 @@ mark — in that order, because unblocking is you asserting where the file came
 from, and that assertion is only worth something once you have checked it:
 
 ```powershell
-Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate
-# Status must be Valid, signer SAFE PIC TECHNOLOGIES
+Get-AuthenticodeSignature .\hortval-vX.Y.Z-windows-amd64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+# Status must be Valid, signer SAFE PIC TECHNOLOGIES, timestamp not empty
 
 Unblock-File .\hortval-vX.Y.Z-windows-amd64.exe
 ```
