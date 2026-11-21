@@ -216,7 +216,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} Safe Pic Technologies. All rights reserved.`,
+      copyright: `Copyright © ${new Date().getFullYear()} Safe Pic Technologies. All rights reserved. Hortval® is a registered trademark of Safe Pic Technologies.`,
     },
     prism: {
       theme: prismThemes.github,
