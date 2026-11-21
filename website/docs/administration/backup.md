@@ -5,6 +5,8 @@ sidebar_label: "Backup & restore"
 description: "hortval backup create snapshots the SQLite database while the server runs; backup verify checks the copy. See what else to back up and how to restore."
 ---
 
+import BackupCreateExitCodes from '../reference/_cli/backup-create.exit-codes.md';
+
 # Backup &amp; restore
 
 Hortval stores all persistent state in a single database plus a small set of
@@ -91,14 +93,7 @@ written by **your** account and owned by it: `--output` must be a path you can
 write, and the service account needs no right on it.
 :::
 
-| Exit | Meaning |
-|---|---|
-| `0` | the backup was produced, and its integrity check passed |
-| `1` | nothing was produced: the configuration could not be read, the destination could not be written, or the check failed without `--allow-incomplete` |
-| `2` | bad invocation |
-| `7` | produced, and suspect: the check failed and `--allow-incomplete` was given |
-| `69` | the command did not run: handing it to the control service failed (Windows) |
-| `72` | this binary is not the one the control service runs: use the installed binary (Windows) |
+<BackupCreateExitCodes />
 
 ### Choosing `--check`
 

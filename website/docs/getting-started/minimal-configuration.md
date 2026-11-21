@@ -5,6 +5,8 @@ sidebar_label: "Minimal configuration"
 description: "Start from the smallest valid Hortval configuration. See where Hortval looks for the file, what each section does, and what to check before the first start."
 ---
 
+import ConfigSearch from '../reference/_cli/config-search.md';
+
 # Minimal configuration
 
 Hortval is configured with a single YAML file. This page shows the smallest valid configuration to get started.
@@ -25,15 +27,10 @@ hortval validate -f C:\hortval\config.yml
 
 `hortval -f <file>` with no command prints the usage and returns `2`.
 
-Without `-f`, Hortval searches for `config.yml` / `config.yaml` in:
+Without `-f`, Hortval searches for the file itself. This is what `hortval -hh` prints
+about it:
 
-1. the binary's own directory
-2. Windows: `%PROGRAMDATA%\hortval`, then `%APPDATA%\hortval`
-   Linux: `/etc/hortval`, then `~/.config/hortval`
-3. The same two directories named `certeasy` — the pre-rename location, still
-   read, with a warning at startup. It will be removed in v2.
-
-`hortval -hh` prints this list for the binary you have.
+<ConfigSearch />
 
 Machine-wide comes before per-user on purpose: the per-user directory is the one
 an unprivileged account can write to.

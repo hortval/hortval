@@ -5,6 +5,8 @@ sidebar_label: "Graceful shutdown"
 description: "Hortval drains in-flight requests and jobs on SIGTERM, Ctrl+C or a Windows service stop, within two timeouts, and reports why it stopped through its exit code."
 ---
 
+import ServeExitCodes from '../reference/_cli/serve.exit-codes.md';
+
 # Graceful shutdown
 
 Hortval stops cleanly on `SIGTERM` (Linux) and on **Ctrl+C / Ctrl+Break in a
@@ -140,17 +142,15 @@ that was polling for it during the stop fails (certbot:
 Hortval says why it stopped through its exit code — in a console on every
 platform, and, as a Windows service, through the fields a service manager reads.
 
-| Code | Meaning |
-|---|---|
-| `0` | Stopped cleanly, after having served. |
-| `1` | Refused to start, or stopped on an error. The reason is on stderr and in the configured log: an invalid configuration, a database this binary will not touch, a licence that does not permit boot. |
-| `2` | The command line was wrong — an unknown flag, or a `--trace` file that could not be opened. |
-| `4` | Stopped before it ever served: Ctrl+C arrived while it was still starting. In a console only, when Hortval runs outside the service manager. |
+<ServeExitCodes />
 
-`hortval start`, which starts the registered service and follows its boot, has
-codes of its own (`69` to `72`), and answers `1` when the service is stopped
-during the boot it follows: see
-[Start, stop, status](start-stop-status.md#start).
+On `1`, the reason is on stderr and in the configured log: an invalid
+configuration, a database this binary will not touch, a licence that does not
+permit boot. `2` also covers a `--trace` file that could not be opened.
+
+`69` to `72` belong to `hortval start`, which starts the registered service and
+follows its boot; it answers `1` when the service is stopped during the boot it
+follows. See [Start, stop, status](start-stop-status.md#start).
 
 ### As a Windows service
 

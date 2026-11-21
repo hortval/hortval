@@ -4,6 +4,10 @@ sidebar_label: "Start, stop, status"
 description: "hortval start, stop and status run a Windows installation day to day. They act on the service that serves ACME and read the installed configuration without -f."
 ---
 
+import ServeExitCodes from '../reference/_cli/serve.exit-codes.md';
+import StopExitCodes from '../reference/_cli/stop.exit-codes.md';
+import StatusExitCodes from '../reference/_cli/status.exit-codes.md';
+
 # Start, stop, status
 
 Three commands run the installation day to day. On Windows, with a service
@@ -35,15 +39,7 @@ you stop it.
 
 `install` does not start the service; it arms the start at boot.
 
-| Exit | Meaning |
-|---|---|
-| `0` | started |
-| `1` | it refused, or it failed — or no service is registered under that name: `hortval install` is what finishes that installation |
-| `2` | bad invocation |
-| `69` | the service never started, never reported, or Windows refused the start |
-| `70` | nothing was attempted: it was already running |
-| `71` | it stopped watching before it said how the start went |
-| `72` | this binary is not the one the service runs: run the binary the service was registered with, or put this one in its place ([Replacing an installed binary](../upgrading.md#replacing-an-installed-binary)) |
+<ServeExitCodes />
 
 On a service that is already running:
 
@@ -80,13 +76,7 @@ The groups named by `service.operators` and `service.admins` may stop and start
 the services without elevation; an administrator who is in neither needs an
 elevated console.
 
-| Exit | Meaning |
-|---|---|
-| `0` | stopped |
-| `1` | refused, or it could not be stopped; nothing was left half-done |
-| `2` | bad invocation |
-| `70` | nothing was attempted: it was already stopped |
-| `71` | it stopped watching before the service was down — the drain carries on |
+<StopExitCodes />
 
 With no service account declared, there is no service and `stop` refuses: stop
 the server with `Ctrl+C` in the console that runs it.
@@ -119,12 +109,7 @@ disk, so it answers even where the server refuses to start. The second half —
 schema, licence, cold-start window — needs the database; if that fails, the
 first half is still printed.
 
-| Exit | Meaning |
-|---|---|
-| `0` | running |
-| `1` | nothing to report on: the configuration could not be read, no service account is declared, or nothing is registered under that name |
-| `2` | bad invocation |
-| `6` | not running — the report was produced, and that is its verdict |
+<StatusExitCodes />
 
 A script reads `6` as "stopped", not as a failure of the command.
 

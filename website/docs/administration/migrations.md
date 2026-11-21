@@ -5,6 +5,8 @@ sidebar_label: "Migrations"
 description: "Hortval carries its schema in the binary. A restart applies only additive migrations; the rest waits for hortval migrate, or a SQL script for your DBA."
 ---
 
+import MigrateExitCodes from '../reference/_cli/migrate.exit-codes.md';
+
 # Migrations
 
 Hortval carries its database schema inside the binary. There are no SQL files to
@@ -135,15 +137,7 @@ hortval migrate [-f <config>] [--confirm] [--sql [-o <file>]]
 | `--sql` | Writes the SQL to standard output and applies **nothing**. Implied by `database.noddl`. |
 | `-o <file>` | With `--sql`: writes the SQL to this file instead (UTF-8; refuses to overwrite an existing file). |
 
-| Exit | Meaning |
-|---|---|
-| `0` | Applied, or nothing to do |
-| `1` | Refused before anything was applied — the schema is untouched |
-| `2` | Bad invocation |
-| `3` | Refused: a breaking migration is pending and `--confirm` was not given |
-| `4` | Stopped partway — what was applied stays; fix the cause and run it again |
-| `69` | (Windows) the command did not run: handing it to the control service failed |
-| `72` | (Windows) this binary is not the one the control service runs: run the binary the service was registered with, or install again |
+<MigrateExitCodes />
 
 Exit `3` is distinct so a deployment script can tell a failure from a missing
 confirmation, and `4` from `1` tells whether anything was applied.

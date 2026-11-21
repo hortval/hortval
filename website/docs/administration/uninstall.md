@@ -4,6 +4,8 @@ sidebar_label: "Uninstall"
 description: "hortval uninstall removes the two Windows services. Its flags also remove the data, the logs, the binary and the right to log on as a service."
 ---
 
+import UninstallExitCodes from '../reference/_cli/uninstall.exit-codes.md';
+
 # `hortval uninstall`
 
 `uninstall` undoes what `hortval install` put in place. On Windows, with a
@@ -112,12 +114,7 @@ by running it again, and on a machine where nothing is left it returns `0`.
 
 ## Exit codes
 
-| Exit | Meaning |
-|---|---|
-| `0` | done — or there was nothing to remove |
-| `1` | refused before acting; the machine is intact |
-| `2` | bad invocation |
-| `4` | partly done: what was removed stays removed, and what is left is named, with either a command to run or this command to run again |
+<UninstallExitCodes />
 
 ## Linux
 

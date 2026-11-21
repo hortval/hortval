@@ -5,6 +5,8 @@ sidebar_label: "Audit log"
 description: "Hortval signs every audit line and chains it to the one before. See what is logged, the line format, the signing key, and how hortval audit verify checks it."
 ---
 
+import AuditVerifyExitCodes from '../reference/_cli/audit-verify.exit-codes.md';
+
 # Audit log
 
 Hortval writes a tamper-evident audit trail of business decisions and
@@ -436,16 +438,9 @@ The walk is the same one. What the database adds is the part no file can hold:
 
 ### Exit codes
 
-| Code | Meaning |
-|---|---|
-| `0` | The trail verifies end to end. |
-| `1` | It could not be established: an unreachable database, a database older than this binary (which this command refuses to migrate, so you keep the chance to back up first), a fingerprint that does not open the trail, or no trail where the command looked for one by itself. Nobody could judge it, which is not the same as judging it badly. |
-| `2` | Bad invocation — an unknown flag, or an argument the command does not take. |
-| `6` | The walk finished and the trail does **not** hold up: a line that does not verify, a link that does not match, or a part that is missing. The report says where. |
-| `69` | The command did not run. On an installation that declares a service account, commands are handed to a second service — the *control service* — so that they run under the account that owns the installation; handing this one over failed. |
-| `72` | The binary you ran is not the one the control service runs, so nothing was handed over. Retrying will not help — run the binary the service was registered with, or re-install. |
+<AuditVerifyExitCodes />
 
-`hortval audit verify -h` is the authority on this list.
+The table is generated from `hortval audit verify -h`; the [command reference](../reference/cli.md#audit-verify) has the whole help.
 
 ### When to verify
 

@@ -4,6 +4,8 @@ sidebar_label: "diag"
 description: "hortval diag checks what each account can do by doing it, from reading the directories to reaching the CA and its template. It requests no certificate."
 ---
 
+import DiagExitCodes from '../reference/_cli/diag.exit-codes.md';
+
 # `hortval diag`
 
 `diag` checks what each account can actually do on this machine, by doing it:
@@ -90,13 +92,7 @@ and only your half is printed.
 
 ## Exit codes
 
-| Exit | Meaning |
-|---|---|
-| `0` | the report was produced — read it: a line may still say `FAILED` |
-| `1` | nothing to report: the configuration could not be read, or `remote` was asked and there is no other account to ask |
-| `2` | bad invocation |
-| `69` | (Windows) handing the command to the control service failed |
-| `72` | (Windows) this binary is not the one the control service runs: run the binary the service was registered with |
+<DiagExitCodes />
 
 `0` with a failed line is deliberate: the command did its job, which is to
 report. Read the lines.

@@ -75,6 +75,11 @@ jobs:
             --exclude='*' \
             "$DOCS_DIR/" website/build/markdown/
 
+          # The generated command reference is included in pages as partials
+          # (docs/reference/_cli/). Put their text in place, so the raw export
+          # and llms-full.txt carry it rather than the import lines.
+          node website/scripts/inline-partials.mjs website/build/markdown
+
           # No robots.txt here: website/static/robots.txt is the only one, and it
           # already declares both sitemaps. Writing one after the build would
           # overwrite its per-crawler rules.

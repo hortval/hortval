@@ -149,6 +149,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Reference',
       items: [
+        'reference/cli',
         'reference/reference-environment',
         'reference/faq',
         'reference/full-example',

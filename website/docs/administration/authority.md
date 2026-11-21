@@ -4,6 +4,13 @@ sidebar_label: "Refused certificates and blocked authorities"
 description: "When your CA returns a certificate that fails Hortval's checks, it is revoked and its authority blocked. Find the cause, fix it, then unlock the authority."
 ---
 
+import AuthorityListExitCodes from '../reference/_cli/authority-list.exit-codes.md';
+import AuthorityShowExitCodes from '../reference/_cli/authority-show.exit-codes.md';
+import AuthorityRevokeExitCodes from '../reference/_cli/authority-revoke.exit-codes.md';
+import AuthorityMarkRevokedExitCodes from '../reference/_cli/authority-mark-revoked.exit-codes.md';
+import AuthorityUnlockExitCodes from '../reference/_cli/authority-unlock.exit-codes.md';
+import AuthorityIssueExitCodes from '../reference/_cli/authority-issue.exit-codes.md';
+
 # Refused certificates and blocked authorities
 
 Hortval checks every certificate the CA returns before delivering it; the checks
@@ -337,18 +344,31 @@ checks, for every authority that passes them.
 
 ## Exit codes
 
-| Command | `0` | `1` | `6` |
-|---|---|---|---|
-| `list` | listed | configuration unreadable, database unreachable or older than the binary | — |
-| `show <id>` | shown | no refused certificate with that id, or as `list` | — |
-| `revoke <id>` | revoked at the CA, no longer listed | no such id, authority not configured or with `disable-ca-revocation`, the CA did not revoke, or as `list` | — |
-| `mark-revoked <id>` | no longer listed | no such id, or as `list` | — |
-| `unlock <authority>` | the authority takes requests, or already did | no authority of that name, or as `list` | — |
-| `issue <authority>` | issued, and the certificate passes the check | the CA could not be asked: no authority of that name, no name to certify, CA unreachable, or as `list` | the check refused the certificate, the CA refused the request, or the CA holds it pending |
+### `authority list`
 
-Every command also returns `2` for a bad invocation. On Windows, `69` means the
-control service could not run it, and `72` that this binary is not the installed
-one; see [Start, stop, status](./start-stop-status.md).
+<AuthorityListExitCodes />
+
+### `authority show`
+
+<AuthorityShowExitCodes />
+
+### `authority revoke`
+
+<AuthorityRevokeExitCodes />
+
+### `authority mark-revoked`
+
+<AuthorityMarkRevokedExitCodes />
+
+### `authority unlock`
+
+<AuthorityUnlockExitCodes />
+
+### `authority issue`
+
+<AuthorityIssueExitCodes />
+
+`69` and `72` are Windows only: see [Start, stop, status](./start-stop-status.md).
 
 ## In the audit trail
 
