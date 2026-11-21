@@ -295,6 +295,11 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 - **`server.max-body-bytes` had no effect.** It now applies to every request,
   and a request larger than the limit is refused with `413` (`malformed`).
 
+- **`license force-grace` no longer offers a window on a licence the licensing
+  service has withdrawn.** Its help promised one, but the command refused such a
+  licence and the start ignored the window. A withdrawn licence is replaced with
+  `hortval license refresh`.
+
 ### Security
 
 - **The Go toolchain moves from 1.26.9 to 1.26.11.** It carries two

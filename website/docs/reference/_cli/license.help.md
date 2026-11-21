@@ -8,8 +8,7 @@ Sub-commands:
                          it issues
   refresh                ask the portal for a fresh licence now
   acknowledge-degraded   accept that the configuration exceeds the licence
-  force-grace            open a 7-day window on an expired or retired
-                         licence
+  force-grace            open a 7-day window on an expired licence
 
   hortval license <sub-command> -h   what one of them does, with its options
                                      and the exit codes it returns

@@ -9,16 +9,17 @@ Usage:
       the expired licence still apply.
 
       IT ONLY WORKS ON A LICENCE THAT EXISTS and has run out: one whose date
-      has passed, or one the licensing service reported as withdrawn.
+      has passed.
 
-      On a valid, revoked or damaged licence it is refused. With NO licence
-      at all, or once its grace has run out, this is not the command: use
-      hortval cold-start init --plan=<plan> instead.
+      On a valid, revoked or damaged licence it is refused. A licence the
+      licensing service has withdrawn is refused too, and this is not the
+      command: pull its replacement with hortval license refresh. With NO
+      licence at all, or once its grace has run out, this is not the command
+      either: use hortval cold-start init --plan=<plan> instead.
 
-      REPEATABLE up to 3 weeks in total. Counted from the EXPIRY DATE for a
-      licence that ran out, and from the DAY THE SERVICE REPORTED IT
-      WITHDRAWN for one withdrawn before its date. Past that, only a new
-      licence lets the server start; installing one also closes the window.
+      REPEATABLE up to 3 weeks in total, counted from the EXPIRY DATE. Past
+      that, only a new licence lets the server start; installing one also
+      closes the window.
 
       Run it WITHOUT --confirm first: it then prints the deadline it would
       set, and writes nothing.
