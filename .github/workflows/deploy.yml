@@ -47,11 +47,19 @@ jobs:
           # Export the version the site serves at its root: /markdown/, llms.txt
           # and llms-full.txt present themselves as the official documentation,
           # so they must not ship a version the HTML site does not show.
-          # Following `lastVersion` keeps them in step with no edit here.
-          LAST_VERSION="$(sed -n "s/^ *lastVersion: *'\([^']*\)'.*/\1/p" \
+          # `lastVersion` is set from the ROOT_VERSION constant at the top of
+          # docusaurus.config.ts, so that constant is what is read here. An
+          # empty read stops the job: exporting docs/ by default would publish
+          # an unreleased version as the official one.
+          LAST_VERSION="$(sed -n "s/^const ROOT_VERSION = '\([^']*\)'.*/\1/p" \
             website/docusaurus.config.ts | head -1)"
 
-          if [ -z "$LAST_VERSION" ] || [ "$LAST_VERSION" = "current" ]; then
+          if [ -z "$LAST_VERSION" ]; then
+            echo "ROOT_VERSION not found in website/docusaurus.config.ts"
+            exit 1
+          fi
+
+          if [ "$LAST_VERSION" = "current" ]; then
             DOCS_DIR="website/docs"
           else
             DOCS_DIR="website/versioned_docs/version-$LAST_VERSION"

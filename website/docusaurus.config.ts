@@ -4,17 +4,20 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 // Which version the site serves at its root.
 //
-// Flipped to 'current' on 2026-08-22, when 0.9.5 shipped: the root now serves
-// Hortval 0.9.5, and 0.9.4 moves to /0.9.4/ with an "unmaintained" banner.
+// 0.9.5 is frozen as its own version, and serves the root until 0.9.6 ships:
+// `current` then holds the 0.9.6 pages, under /next/ with an "unreleased"
+// banner. Flip this to 'current' the day 0.9.6 ships: the root then serves
+// 0.9.6, and 0.9.5 moves to /0.9.5/ with an "unmaintained" banner, as 0.9.4
+// did on 2026-08-22.
 //
-// `lastVersion`, both version entries, the homepage target and the client
-// redirect all follow from this constant — one line to change, and
-// scripts/check-urls.mjs checks the result against the generated files.
+// `lastVersion`, the version entries and the CI's Markdown export all follow
+// from this constant — one line to change, and scripts/check-urls.mjs checks
+// the result against the generated files.
 //
 // (The assertion keeps the comparison below legal: TypeScript narrows a const
 // to its initializer.)
-type RootVersion = '0.9.4' | 'current';
-const ROOT_VERSION = 'current' as RootVersion;
+type RootVersion = '0.9.5' | 'current';
+const ROOT_VERSION = '0.9.5' as RootVersion;
 const SHIPPED = ROOT_VERSION === 'current';
 
 const config: Config = {
@@ -66,9 +69,9 @@ const config: Config = {
           lastVersion: ROOT_VERSION,
           versions: {
             current: SHIPPED
-              ? { label: 'Hortval 0.9.5' }
+              ? { label: 'Hortval 0.9.6' }
               : {
-                  label: 'Hortval 0.9.5 (unreleased)',
+                  label: 'Hortval 0.9.6 (unreleased)',
                   path: 'next',
                   banner: 'unreleased' as const,
                   // Not indexed while unreleased: these pages duplicate the
@@ -78,17 +81,23 @@ const config: Config = {
             // Versions are named after the binary, so readers can pick the one
             // they installed. No banner while it is the shipping release:
             // Docusaurus would otherwise mark it unmaintained, which it is not.
-            '0.9.4': SHIPPED
+            '0.9.5': SHIPPED
               ? {
-                  label: 'Certeasy 0.9.4',
-                  path: '0.9.4',
+                  label: 'Hortval 0.9.5',
+                  path: '0.9.5',
                   banner: 'unmaintained' as const,
                   // Only the version at the root is indexed; superseded pages
                   // would compete with their own replacements. Still reachable
                   // through the version menu.
                   noIndex: true,
                 }
-              : { label: 'Certeasy 0.9.4', path: '/', banner: 'none' as const },
+              : { label: 'Hortval 0.9.5', path: '/', banner: 'none' as const },
+            '0.9.4': {
+              label: 'Certeasy 0.9.4',
+              path: '0.9.4',
+              banner: 'unmaintained' as const,
+              noIndex: true,
+            },
           },
         },
         sitemap: {
@@ -112,15 +121,14 @@ const config: Config = {
         // The identity page is the only one whose file name differs between the
         // two versions, so it is the only URL the swap moves.
         //
-        // Both entries point at `/`: that is where the entry document now
-        // lives. `/intro/what-is-hortval` was the canonical URL for a few
-        // hours on 2026-08-23, so it is carried too rather than left to 404.
-        redirects: SHIPPED
-          ? [
-              { from: '/intro/what-is-certeasy', to: '/' },
-              { from: '/intro/what-is-hortval', to: '/' },
-            ]
-          : [],
+        // Both entries point at `/`: that is where the entry document lives,
+        // whichever version serves the root. `/intro/what-is-hortval` was the
+        // canonical URL for a few hours on 2026-08-23, so it is carried too
+        // rather than left to 404.
+        redirects: [
+          { from: '/intro/what-is-certeasy', to: '/' },
+          { from: '/intro/what-is-hortval', to: '/' },
+        ],
       },
     ],
   ],
