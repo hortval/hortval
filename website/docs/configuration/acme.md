@@ -52,6 +52,7 @@ defaults suit a normal deployment.
 | `http-redirect-ports` | `443` | list | The ports a redirect may point at. Port 80 is always allowed and is not listed: RFC 8555 §8.3 fixes the first request of a challenge there. Each entry is a port, an inclusive range (`8000-9000`) or one of the names `http` and `https`. Written as `-` items — the parser does not accept inline lists, see the [FAQ](../reference/faq.md). |
 | `http-redirect-allow-other-address` | `false` | boolean | Lets a redirect to another host be validated on **that host's** addresses. See [Redirects to another host](#redirects-to-another-host). |
 | `cname-max-hops` | `5` | integer | How many CNAME links a name lookup follows. See [Aliases and CNAME chains](#aliases-and-cname-chains). |
+| `account-key` | RSA of 2048 bits or more, P-256, P-384, P-521, Ed25519 | section | The keys an ACME account may use. See [ACME account keys](#acme-account-keys). |
 | `terms-of-service` | empty | URL | The terms an ACME account holder accepts — your certificate policy. Set, it is announced in the directory (`"meta":{"termsOfService":"…"}`) and an account request that does not agree to it is refused with `403`. Empty, nothing is announced and no agreement is asked. |
 
 With `terms-of-service: "https://pki.lab.local/cp.html"`, the directory carries:
@@ -325,3 +326,159 @@ which is what bounds what a redirect can make Hortval contact.
 
 A failure shows the chain that was followed, and says when the challenge path had to
 be put back — so you can see what was requested, and where.
+
+## ACME account keys
+
+An ACME client signs every request with the key of its account. `account-key` sets
+which keys an account may use. Left out, Hortval accepts RSA keys of 2048 bits or
+more, and P-256, P-384, P-521 and Ed25519 keys: every client in the table below
+keeps working. `hortval init` does not write this section; you add it by hand,
+when you have a reason to narrow it.
+
+```yaml
+acme:
+  account-key:
+    allowed-key-types:
+      - RSA
+      - P-256
+      - P-384
+    min-rsa-bits: 3072
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `allowed-key-types` | `RSA`, `P-256`, `P-384`, `P-521`, `Ed25519` | The key types accepted. The list replaces the default, it does not add to it. Case does not matter. To refuse RSA keys, leave `RSA` out. |
+| `min-rsa-bits` | `2048` | The smallest RSA key accepted, from 2048 to 8192. Only meaningful when `RSA` is listed. |
+| `unsafe-skip-existing-accounts` | `false` | `true` applies the setting to new keys only. See [Accounts that already exist](#accounts-that-already-exist). |
+| `unsafe-allow-rollover-until` | — | A date, `YYYY-MM-DD`, in UTC, included. Until then, an account whose key is refused may still change its key. See [Letting accounts change their key](#letting-accounts-change-their-key). |
+
+`hortval validate` refuses:
+
+- `min-rsa-bits` below 2048 or above 8192;
+- a key type that is not one of `RSA`, `P-256`, `P-384`, `P-521`, `Ed25519`;
+- `min-rsa-bits` raised while `RSA` is not listed (`has no effect`);
+- a date not written `YYYY-MM-DD`;
+- `unsafe-allow-rollover-until` together with `unsafe-skip-existing-accounts: true`,
+  where it would have no effect.
+
+A date already past is accepted.
+
+### What a client sees
+
+A new account, or the new key of a `keyChange`, is refused when its key is outside
+the setting:
+
+| Key | Response |
+|---|---|
+| A type that is not listed | `400 badSignatureAlgorithm`, with the `algorithms` the server accepts: `RSA account keys are not accepted by this server; accepted: P-256, P-384` |
+| RSA below `min-rsa-bits` | `400 badPublicKey`: `an RSA account key of 2048 bits is below the 3072 bits this server requires` |
+
+### Accounts that already exist
+
+The setting also applies to accounts created before it. Every request an account
+signs is checked, `keyChange` and revocation included, and so is `newAccount` with
+`onlyReturnExisting`. A refused account gets the same type, and a detail that says
+what to do:
+
+```
+this account's key is no longer accepted: RSA account keys are not accepted by this server; accepted: P-256, P-384. Create a new account with an accepted key
+```
+
+Nothing is written to the account: put the setting back, and the account works
+again. Each refusal is logged with the account, the reason and the client's
+User-Agent, so you can tell which client to reconfigure:
+
+```
+a request was refused because its account key is no longer accepted  service=acme-server  accountId=b786a98a-89ff-4b3f-8dee-a89b485c5702  reason="RSA account keys are not accepted by this server; accepted: P-256, P-384"  user_agent="CertbotACMEClient/4.0.0 (certbot; …)"
+```
+
+**Count the accounts a setting refuses before you start the server with it.** Stop
+the service, put the configuration in place, and run `hortval status`: it reads the
+installed configuration and writes nothing.
+
+```
+hortval stop
+hortval install -f <config> --force
+hortval status
+```
+
+```
+account keys  : 9 active ACME accounts use a key acme.account-key refuses (RSA 2048: 7, RSA 3072: 2); their requests are refused
+```
+
+Nothing is printed when every account is accepted. If the count is not what you
+expected, put the previous configuration back before `hortval start`. Each start
+logs the same count:
+
+```
+some ACME accounts use a key acme.account-key refuses; their requests are refused until they create a new account  service=main  accounts=9  keys="RSA 2048: 7, RSA 3072: 2"
+```
+
+The first start after upgrading to 0.9.6 records the key type of every existing
+account, by itself — the count depends on it:
+
+```
+ACME Database schema migrated successfully (applied 1).  service=DB-Driver
+the type of existing ACME account keys was recorded  service=main  classified=18
+```
+
+`unsafe-skip-existing-accounts: true` checks new keys only, and leaves existing
+accounts as they are. Every start says so:
+
+```
+SECURITY: existing ACME accounts are NOT checked against acme.account-key (acme.account-key.unsafe-skip-existing-accounts=true) - an account registered before the policy was tightened keeps signing with its key, revocation included. Remove that setting to check them
+some ACME accounts use a key acme.account-key refuses; they are still accepted, because existing accounts are not checked  service=main  accounts=9  keys="RSA 2048: 7, RSA 3072: 2"
+```
+
+### Letting accounts change their key
+
+```yaml
+acme:
+  account-key:
+    allowed-key-types:
+      - P-256
+      - P-384
+    unsafe-allow-rollover-until: 2027-01-31
+```
+
+Until that date, an account whose key is refused may do one thing: a `keyChange` to
+an accepted key. Every other request is refused, and the refusal says so:
+
+```
+this account's key is no longer accepted: RSA account keys are not accepted by this server; accepted: P-256, P-384. Create a new account with an accepted key, or roll this one over with keyChange by 2027-01-31
+```
+
+The window closes by itself at the date. Each start says whether it is open:
+
+```
+ACME accounts whose key acme.account-key refuses may still roll it over with keyChange  service=main  until=2027-01-31
+```
+
+or closed:
+
+```
+the rollover window of acme.account-key is closed  service=main  closed_after=2026-01-31
+```
+
+Whoever holds a refused key can use the window too: keep it short.
+
+Only some clients can change an account key. The others create a new account.
+
+### Which clients a narrower setting affects
+
+| Client | Account key it creates | `keyChange` |
+|---|---|---|
+| certbot | RSA 2048 only | no |
+| cert-manager | RSA 2048 only; refuses EC keys | no |
+| win-acme | P-256; falls back to RSA 2048 on `badSignatureAlgorithm` | no |
+| acme.sh | P-256 (RSA 2048 before 3.0.6) | yes |
+| getssl | P-256 (RSA 4096 before 2.52) | no |
+| lego | P-256 | yes |
+| Posh-ACME | P-256 | yes |
+| Certify The Web | P-256 | yes |
+| Traefik | RSA 4096, fixed | no |
+
+A client keeps the key of its existing account when it is upgraded: an old acme.sh
+or getssl installation still signs with RSA. Leaving `RSA` out refuses certbot,
+cert-manager, Traefik and win-acme's fallback. No client in this table signs with Ed25519.
+

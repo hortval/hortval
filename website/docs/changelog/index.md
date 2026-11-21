@@ -180,7 +180,21 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   (`boot`, the default), only when you ask (`on-demand`), or `never`. See
   [When certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run).
 
+- **`acme.account-key` sets which keys an ACME account may use.** A list of key
+  types and a minimum RSA size. Left out, it accepts what Hortval already accepted,
+  so no client is refused. A narrower setting applies to existing accounts too, and
+  `hortval status` counts the accounts it would refuse before you restart. The
+  first start of 0.9.6 records the key type of existing accounts, by itself. See
+  [ACME account keys](../configuration/acme.md#acme-account-keys).
+
 ### Fixes
+
+- **A request with a bad signature was refused with a type RFC 8555 does not
+  define.** Every JWS refusal was `400 badJWS`. A signature that does not verify,
+  or a malformed JWS, is now `400 malformed`, with the cause in the detail; a
+  signature algorithm the server does not verify is `400 badSignatureAlgorithm`,
+  with the `algorithms` it accepts; an account the server cannot read is
+  `500 serverInternal`, to be retried. lego, certbot and acme.sh are unaffected.
 
 - **An `http-01` challenge answered with a redirect to `https` could never be
   validated.** The probe spoke only port 80 and followed at most one hop, on the same
