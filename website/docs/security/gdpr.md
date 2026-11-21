@@ -147,4 +147,4 @@ For requests concerning this data, or to report a personal data breach, contact
   of what leaves your machine
 - [EU Cyber Resilience Act](./cra-compliance.md) — a separate regulation, with
   its own reporting obligations
-- [Hardening](./hardening.md) — securing the deployment
+- [Hardening the Hortval server](./host-hardening.md) — securing the deployment

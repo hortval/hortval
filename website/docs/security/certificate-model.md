@@ -28,7 +28,7 @@ Hortval therefore reads every certificate the CA returns before delivering it. A
 
 Refusing a certificate does not undo it: it exists at the CA from the moment it is signed. Only a revocation **at the CA** cancels it, and that needs the *Issue and Manage Certificates* right on the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation). With `disable-ca-revocation: true`, Hortval does not revoke it; the certificate is listed for you to revoke.
 
-A template that issues the wrong certificate blocks its authority on the first order. Check the template before going live: its Subject, SAN and Application Policies are what your clients receive — see [Templates that work](../configuration/adcs-templates.md#creating-a-template) and [`hortval adcs check`](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check). See also [ADCS hardening & shared responsibility](./hardening.md).
+A template that issues the wrong certificate blocks its authority on the first order. Check the template before going live: its Subject, SAN and Application Policies are what your clients receive — see [Templates that work](../configuration/adcs-templates.md#creating-a-template) and [`hortval adcs check`](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check). See also [Shared responsibility](./shared-responsibility.md), and the [ADCS hardening guide](./hardening.md) for the rest of your CA.
 :::
 
 ## Core Principle
@@ -260,7 +260,7 @@ template.
 **Mitigations**:
 - All certificate operations are recorded in the [audit trail](../administration/audit.md), each line signed and chained to the one before *(enforced)*
 - ACME protocol supports automated renewal — clients can request new certificates before expiry *(architectural)*
-- ⚠️ **Shared responsibility**: certificate validity comes from your ADCS template — configure it with a short validity period (30–90 days recommended); Hortval honors the template's validity as-is. See [ADCS hardening & shared responsibility](./hardening.md).
+- ⚠️ **Shared responsibility**: certificate validity comes from your ADCS template — configure it with a short validity period (30–90 days recommended); Hortval honors the template's validity as-is. See [Shared responsibility](./shared-responsibility.md).
 
 ## Lifecycle Protections
 

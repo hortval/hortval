@@ -62,7 +62,9 @@ reason codes).
 :::tip Use a dedicated template
 We recommend a certificate template dedicated to Hortval. It lets the key
 requirement, the SAN policy and the Certificate Manager permission all be scoped
-to Hortval, with no side effects on your other templates.
+to Hortval, with no side effects on your other templates. What that template
+leaves open, and the review of the rest of the CA, are in the
+[ADCS hardening guide](../security/hardening.md#where-an-acme-registration-authority-fits).
 :::
 
 :::note RSA-only templates

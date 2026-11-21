@@ -94,6 +94,12 @@ Certificates** to revoke at the CA.
 The issuing CA also needs the rights listed in
 [Installation → What the service account needs](../getting-started/installation.md#what-the-service-account-needs).
 
+The subject of this template comes from the request, so only *Enroll* for the
+service accounts and *Server Authentication* as the only EKU keep it from
+issuing a credential: see
+[what an unattended path leaves open](../security/hardening.md#what-an-unattended-path-leaves-open)
+in the ADCS hardening guide.
+
 ## ECDSA P-256
 
 ### The template

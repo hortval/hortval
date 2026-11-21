@@ -70,8 +70,8 @@ These are not plans. Each links to the page that documents it.
 | **Signed releases** — Authenticode on Windows, published checksums, and a documented verification procedure | [Verifying release binaries](verifying-binaries.md) |
 | **Documented outbound connections** — one destination in online mode, none in offline mode | [Outbound connections](outbound-connections.md) |
 | **Tamper-evident audit log** — every line signed and chained to the one before it; `hortval audit verify` checks it, and checks a copy without the database | [Audit log](../administration/audit.md) |
-| **No default credentials** — nothing ships with a preset password, key or account | [Hardening](hardening.md) |
-| **Deployment hardening guidance** and the Hortval ↔ ADCS responsibility split | [Hardening](hardening.md) |
+| **No default credentials** — nothing ships with a preset password, key or account | [Shared responsibility](shared-responsibility.md) |
+| **Deployment hardening guidance** and the Hortval ↔ ADCS responsibility split | [Hardening the Hortval server](host-hardening.md), [Shared responsibility](shared-responsibility.md), [ADCS hardening guide](hardening.md) |
 | **Recurring security reviews** of the codebase, on a repeating cadence rather than a one-off audit | this page |
 | **Published vulnerability contact**, human-readable and machine-readable ([`security.txt`](https://hortval.com/.well-known/security.txt), RFC 9116) | [below](#reporting-a-vulnerability) |
 | **Third-party component policy** — every dependency upgrade is reviewed against the published source diff and the provenance of the repository, not the changelog | [Dependencies & SBOM](dependencies.md) |

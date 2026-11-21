@@ -70,7 +70,7 @@ Every control, with the setting that tunes it: [Security controls](../security/c
 | **Standard protocol** | RFC 8555 ACME + RFC 9773 ARI (read-only) — works with any ACME client. See [Standards & RFC support](../reference/standards-compliance.md) for the detailed conformance matrix. |
 | **ADCS-native** | Connects to ADCS in-process — no `certreq.exe` child process, no ADCS changes required (a `certreq.exe` connector remains available as a fallback) |
 | **Secure by default** | Conservative defaults: RSA 3072-bit minimum, strict algorithm allow-list |
-| **Hardened against ADCS attacks** | The request sent to your CA carries validated DNS names only — no UPN, `otherName`, email or arbitrary Subject. What the CA adds is set by your template: see [Hardening](../security/hardening.md). Every control is listed on [Security controls](../security/controls.md) |
+| **Hardened against ADCS attacks** | The request sent to your CA carries validated DNS names only — no UPN, `otherName`, email or arbitrary Subject. What the CA adds is set by your template: see [Shared responsibility](../security/shared-responsibility.md). Every control is listed on [Security controls](../security/controls.md) |
 | **Isolated networks** | Runs with no outbound connection at all: set `license.offline: true` and install the licence file by hand, with `hortval license install` — see [Outbound connections](../security/outbound-connections.md#turning-it-off--offline-mode) |
 | **Auditable** | Full audit log of all certificate operations |
 
