@@ -94,7 +94,7 @@ fi
 # --user is Linux-only. On macOS the colima/Docker Desktop sharing layer
 # presents the mount root-owned inside the container — a non-root --user cannot
 # write to it — and remaps files created by the container back to the host user
-# anyway. Measured in this repository; see Core tests-acme/CLAUDE.md.
+# anyway. Measured in this repository; see the notes of Core's tests-acme.
 host_user_flag() {
   if [ "$(uname -s)" = Linux ]; then printf -- '--user %s:%s' "$(id -u)" "$(id -g)"; fi
 }

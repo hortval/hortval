@@ -313,10 +313,6 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   binary — it carries the same set of modules as before, with only those six
   versions moved. The SBOM shipped beside each artefact states that set.
 
-  That analysis of the incoming changes — the diffs themselves, where each
-  version was published from, and the module set the binary ends up with — was
-  carried out with Claude Opus 5.
-
 ### Breaking changes
 
 **Hortval now installs and runs as a Windows service.** An installation run from
