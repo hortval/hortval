@@ -48,6 +48,13 @@ cannot read it:
 ==============================================================================
 ```
 
+A file that does not hold one line `password: '<the password>'`, value between quotes,
+gives the same title, with this reason:
+
+```
+    database-password.yml cannot be read: it must hold one line, password: '<the password>'
+```
+
 Run `hortval install -f <config>` again with the password on
 [`--secrets-stdin`](../getting-started/installation.md#unattended-install): it writes the file
 and gives the service account the right to read it.

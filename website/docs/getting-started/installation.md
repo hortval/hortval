@@ -237,7 +237,14 @@ service-account-password: '<the password>'
 database-password: '<the password>'
 ```
 
-A secret this installation has no use for is refused. Pipe them into:
+Each value is between quotes, single or double. A value without them is refused, and so
+is a secret this installation has no use for:
+
+```
+install: --secrets-stdin must be YAML, one secret per line: database-password: '<the password>'
+```
+
+Pipe them into:
 
 ```
 hortval install --secrets-stdin -f <config>

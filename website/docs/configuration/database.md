@@ -89,6 +89,9 @@ connection and verify the server is on [SQL Server TLS](./database-tls-sqlserver
 password: '<the password>'
 ```
 
+The value is between quotes. A file Hortval cannot read that way stops it with
+[`DATABASE PASSWORD UNREADABLE`](../administration/database-errors.md#password-unreadable).
+
 For an unattended install, give it on standard input with `--secrets-stdin` — see
 [Installation](../getting-started/installation.md#unattended-install).
 
