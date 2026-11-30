@@ -196,20 +196,59 @@ user and address of Hortval as your `pg_hba.conf` does for the other entries.
 Repeat steps 1 to 3 and 5: PostgreSQL serves the new certificate as soon as it is
 reloaded, with no restart. Until the reload, it keeps serving the old one.
 
-## Check the server certificate
+## When the server certificate is refused {#certificate-refused}
 
-`verify-full` checks the server certificate against one of two sources, and
-`sslrootcert` says which:
+With `sslmode=verify-full`, Hortval checks two things in the certificate PostgreSQL
+presents:
+
+- it was issued by a CA that Hortval trusts;
+- it carries the name Hortval connected to.
+
+When either check fails, Hortval does not connect. Run
+[`hortval database check`](./database.md#database-check): the `Connection: FAILED` line
+ends with the reason, and the sections below say what to do for each one.
+
+### `cannot validate certificate for 192.168.161.30`: connect by the certificate's name {#name-mismatch}
+
+Hortval compares the host written in `dsn` with the names in the certificate (its Subject
+Alternative Names). A server whose certificate is issued for its name, reached by its
+address, is refused. `hortval database check` says which name to use:
+
+```
+Encryption: the server at 192.168.161.30:55434 offers: encrypted, certificate not verified
+            the dsn asks for: encrypted, certificate verified
+  Its certificate is issued for t0-core.lab.local, not for "192.168.161.30": connect by that name to have it verified.
+  WARNING: the dsn verifies the server's certificate, which cannot be verified from here: the connection will fail
+Connection: FAILED — tls: failed to verify certificate: x509: cannot validate certificate for 192.168.161.30 because it doesn't contain any IP SANs
+```
+
+**Fix:** write in `dsn` the name the certificate carries, usually the fully qualified
+name:
+
+```yaml
+database:
+  driver: postgres
+  dsn: "postgres://hortval@db01.corp.local:5432/hortval?sslmode=verify-full&sslrootcert=system&search_path=hortval"
+```
+
+If Hortval must connect by an address or an alias, have the certificate carry it too:
+add it to the request's Subject Alternative Names when you
+[issue the certificate](#turn-tls-on-in-postgresql).
+
+### `certificate signed by unknown authority`: tell Hortval which CA to trust {#unknown-authority}
+
+The CA that issued the PostgreSQL certificate is not one Hortval checks against.
+`sslrootcert` says which CAs those are:
 
 | `sslrootcert` | the server certificate is checked against |
 |---|---|
 | `system` | the trusted roots of the machine Hortval runs on — on a domain member, they include your enterprise CA |
 | a file path | the CA certificate in that file |
 
-### Your enterprise CA: `sslrootcert=system` {#enterprise-ca}
+#### Your enterprise CA: `sslrootcert=system` {#enterprise-ca}
 
 On a host that is a member of the domain, the root of an enterprise CA is distributed by
-Active Directory to the machine's trusted roots. Write `sslrootcert=system`:
+Active Directory to the machine's trusted roots. **Fix:** write `sslrootcert=system`:
 
 ```yaml
 database:
@@ -229,28 +268,19 @@ refuses it with any weaker mode, and `hortval validate` says so. `sslmode=requir
 therefore stays exposed to such a file.
 :::
 
-### A CA the machine does not trust: a PEM file
+#### Another CA: give Hortval its certificate in a file {#ca-file}
 
-Otherwise, `sslrootcert` names a file holding the certificate of the CA that issued the
-server's certificate, written with forward slashes (see the first example on this page).
-A certificate from a CA the machine does not trust, with no such file, is refused with
-`certificate signed by unknown authority`.
+**Fix:** either add the CA's root to the trusted roots of the Hortval machine and write
+`sslrootcert=system`, or name a file holding the CA certificate, with forward slashes:
 
-The file must be PEM (text starting with `-----BEGIN CERTIFICATE-----`). A DER file is
-refused with `couldn't parse pem from sslrootcert`. From Windows, export the CA
-certificate with the Certificate Export Wizard and choose
-**Base-64 encoded X.509 (.CER)** — not **DER encoded binary X.509**, the wizard's
-default.
-
-### The name checked
-
-With `verify-full`, the name checked is the host of the connection string. It must
-appear in the server certificate as a Subject Alternative Name. A certificate issued for
-`db01.lab.example` alone, reached as `127.0.0.1`, is refused:
-
-```
-x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs
+```yaml
+database:
+  driver: postgres
+  dsn: "postgres://hortval@db01.corp.local:5432/hortval?sslmode=verify-full&sslrootcert=C:/ProgramData/hortval/db-ca.pem&search_path=hortval"
 ```
 
-Write in the connection string the name the certificate carries, or have the
-certificate carry the name or address you connect to.
+That file holds **the CA's** certificate, not the PostgreSQL certificate. It must be PEM:
+text starting with `-----BEGIN CERTIFICATE-----`. A DER file is refused with
+`couldn't parse pem from sslrootcert`. From Windows, export the CA certificate with the
+Certificate Export Wizard and choose **Base-64 encoded X.509 (.CER)**, not
+**DER encoded binary X.509**, which is the wizard's default.
