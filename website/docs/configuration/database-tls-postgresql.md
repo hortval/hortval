@@ -7,8 +7,9 @@ description: "Encrypt the connection from Hortval to PostgreSQL: turn TLS on in 
 
 # PostgreSQL TLS
 
-Hortval's database holds every ACME account, order and certificate, and the audit
-trail. This page encrypts the connection to it when the database is PostgreSQL. For
+Hortval's database holds every ACME account, order and certificate, and the private
+key that signs the audit trail.
+This page encrypts the connection to it when the database is PostgreSQL. For
 SQL Server, see [SQL Server TLS](./database-tls-sqlserver.md); for the other database
 settings, see [Database](./database.md).
 
@@ -46,19 +47,29 @@ Write a Windows path in `sslrootcert` with forward slashes, as above.
   - database.dsn: sslrootcert=system needs sslmode=verify-full; with a weaker sslmode the PostgreSQL driver refuses to connect
 ```
 
-## Which value to choose
+## Which value to choose {#which-value-to-choose}
+
+**Recommended: `sslmode=verify-full`**, with `sslrootcert=system` when the server
+certificate comes from your enterprise CA:
+
+```yaml
+database:
+  driver: postgres
+  dsn: "postgres://hortval@db01.corp.local:5432/hortval?sslmode=verify-full&sslrootcert=system&search_path=hortval"
+```
+
+It is the only value that protects both against someone reading the traffic and against
+someone answering in the server's place. The other values, for comparison:
 
 | `sslmode` | server without TLS | server with TLS |
 |---|---|---|
-| `disable` | connects in clear | connects in clear |
-| `prefer` | connects in clear | encrypted, certificate not checked |
-| `require` | refused: `SSL is not enabled on the server` | encrypted, certificate not checked (but see [the caution below](#enterprise-ca)) |
+| **`verify-full`** (recommended) | refused | encrypted; the CA and the server name are checked |
 | `verify-ca` | refused | encrypted; the CA is checked, **the name is not** |
-| `verify-full` | refused | encrypted; the CA and the server name are checked |
+| `require` | refused: `SSL is not enabled on the server` | encrypted, certificate not checked (but see [the caution below](#enterprise-ca)) |
+| `prefer` | connects in clear | encrypted, certificate not checked |
+| `disable` | connects in clear | connects in clear |
 
-**Use `verify-full`.** It is the only value that protects both against someone reading
-the traffic and against someone answering in the server's place. `verify-ca` accepts
-any certificate your CA has issued, for whatever host.
+`verify-ca` accepts any certificate your CA has issued, for whatever host.
 
 `prefer` encrypts only when the server offers TLS: a server, or anything in between,
 that does not offer it gets a connection in clear, with no error.

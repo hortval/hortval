@@ -7,8 +7,9 @@ description: "Encrypt the connection from Hortval to SQL Server: give the instan
 
 # SQL Server TLS
 
-Hortval's database holds every ACME account, order and certificate, and the audit
-trail. This page encrypts the connection to it when the database is SQL Server. For
+Hortval's database holds every ACME account, order and certificate, and the private
+key that signs the audit trail.
+This page encrypts the connection to it when the database is SQL Server. For
 PostgreSQL, see [PostgreSQL TLS](./database-tls-postgresql.md); for the other database
 settings, see [Database](./database.md).
 
@@ -49,7 +50,20 @@ there is no password file.
   - database.dsn: database=master is a system database; create a database for Hortval
 ```
 
-## Which value to choose
+## Which value to choose {#which-value-to-choose}
+
+**Recommended: `encrypt=true`, with a certificate the Hortval machine trusts** — one
+from your [enterprise CA](#enterprise-ca):
+
+```yaml
+database:
+  driver: sqlserver
+  dsn: "sqlserver://hortval@db01.corp.local:1433?database=hortval&encrypt=true"
+```
+
+On an instance that forces **strict** encryption, write `encrypt=strict` instead: it is
+the only value that connects there. Either one protects both against someone reading the
+traffic and against someone answering in the server's place.
 
 SQL Server always has a certificate — it generates a self-signed one when none is
 configured — so on the server side the question is only whether it **forces**
@@ -57,17 +71,14 @@ encryption.
 
 | `dsn` sets | encryption not forced | encryption forced |
 |---|---|---|
-| `encrypt=disable` | connects in clear | refused |
+| **`encrypt=true`** (recommended) | encrypted, certificate checked | encrypted, certificate checked |
 | `encrypt=true&TrustServerCertificate=true` | encrypted, certificate not checked | encrypted, certificate not checked |
-| `encrypt=true` | encrypted, certificate checked | encrypted, certificate checked |
+| `encrypt=disable` | connects in clear | refused |
 
 On an instance that forces **strict** encryption (SQL Server 2022 and later), only
 `encrypt=strict` connects; `encrypt=true` is refused.
 
-**Use `encrypt=true` with a certificate Hortval can verify**, or `encrypt=strict` on an
-instance that forces strict encryption. They are the only settings that protect both
-against someone reading the traffic and against someone answering in the server's
-place. `TrustServerCertificate=true` gives up the second.
+`TrustServerCertificate=true` encrypts but gives up checking which server answers.
 
 There is no "encrypt if possible" for SQL Server: a client that does not ask for
 encryption is answered in clear, even by a server able to encrypt.
