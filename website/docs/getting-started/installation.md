@@ -29,7 +29,7 @@ before you plan anything there.
 | **ADCS** | Active Directory Certificate Services, accessible from the Hortval host, with a published certificate template — see [Templates that work](../configuration/adcs-templates.md) |
 | **certreq.exe** | Not required by the default native connector. Only needed if you select the `adcs-cli` connector (ships with Windows). |
 | **Network** | Hortval must be reachable by ACME clients (HTTPS, port 443 or custom) |
-| **Database** | SQLite (default, no setup), PostgreSQL, or SQL Server |
+| **Database** | SQLite (default, no setup), PostgreSQL 14 to 19, or SQL Server 2017 to 2025 — 2017 only with a certificate configured on the instance, see [SQL Server TLS](../configuration/database-tls-sqlserver.md#sql-server-2017) |
 | **Service account** | A gMSA or a dedicated domain account, with the rights listed in [What the service account needs](#what-the-service-account-needs) — on the template, on the CA, on this server |
 
 :::warning Deployment topology
@@ -79,6 +79,9 @@ another machine, or by hand from [Minimal configuration](minimal-configuration.m
 ```
 
 Details, flags and account kinds: [Windows service](#windows-service) below.
+
+With PostgreSQL or SQL Server, prepare the database first: see
+[With PostgreSQL or SQL Server](#external-database).
 
 ## Step 2 — Licence
 
@@ -203,28 +206,45 @@ The main flags (`hortval install -h` lists them all):
 | `--no-start` | register without starting, and leave the service on demand, so a reboot does not bring it up. Run `install` again without it when ready |
 | `--force` | replace an installed configuration that differs from the one passed |
 | `--skip <steps>` | leave a step to you; it is still reported. `hortval install -h` lists the names |
-| `--password-stdin` | read the account password from a pipe, for an unattended install |
+| `--secrets-stdin` | read the passwords from standard input, for an unattended install — see below |
 
 #### Which account, and what it needs typed
 
 | Kind | Password | Notes |
 |---|---|---|
 | **gMSA** (recommended) | none — the directory holds it | Nothing to type, nothing to rotate |
-| domain account | yours to supply | Piped with `--password-stdin`, or you are prompted |
+| domain account | yours to supply | Given with `--secrets-stdin`, or you are prompted |
 | `NetworkService` | none | No directory needed. It enrolls as the **machine** account, so the template must grant Enroll to the computer |
 | `LocalService` | none | Authenticates to nothing on the network — usable only with the built-in test PKI |
 
-With a gMSA or a built-in account there is no password to give, and
-`--password-stdin` is then ignored with a line saying so rather than silently.
+With a gMSA or a built-in account there is no password to give.
 
-For an unattended install with a domain account:
+#### The database password {#database-password}
 
-```powershell
-$pw | hortval install --password-stdin -f C:\hortval\config.yml
+When the database needs a password, `install` asks for it and writes it to
+`database-password.yml`, beside the installed configuration, readable by the service
+account and the product administrators only. A file already there is kept. The
+password never goes in `config.yml` — see
+[Database](../configuration/database.md#database-password).
+
+#### An unattended install: `--secrets-stdin` {#unattended-install}
+
+`--secrets-stdin` reads the passwords from standard input instead of asking for them,
+as YAML, one per line — only those this installation uses:
+
+```
+service-account-password: '<the password>'
+database-password: '<the password>'
 ```
 
-The password never appears on the command line, so it reaches neither the
-process list nor your shell history.
+A secret this installation has no use for is refused. Pipe them into:
+
+```
+hortval install --secrets-stdin -f <config>
+```
+
+The passwords never appear on the command line, so they reach neither the process
+list nor your shell history.
 
 #### What it exits with
 
@@ -258,7 +278,7 @@ The account needs the following, and nothing beyond:
 | *Request Certificates* on the CA | the CA, in `certsrv.msc` → Properties → Security | you |
 | *Issue and Manage Certificates* on the CA — only to propagate revocations. *Manage CA* is not needed | the CA | you, or set `disable-ca-revocation: true` on the authority. Without it, an ACME revocation succeeds for the client but not at the CA — see [ADCS → Permissions](../configuration/adcs.md#permissions-enrollment-vs-revocation) |
 | Network access to the CA host | your network | you |
-| Access to the database, when it is not SQLite on this host | your database server | you — see [Database](../configuration/database.md) |
+| Access to the database, when it is not SQLite on this host | your database server | you — see [With PostgreSQL or SQL Server](#external-database) |
 | (`adcs-cli` connector only) Read and execute on `certreq.exe` and `certutil.exe` | this server | already granted by Windows by default |
 
 `install` checks these **as the service account** once its steps are done. A
@@ -280,6 +300,151 @@ Fix it, then run `install` again, or check at any time with
 
 Do not reuse an administrative account: whatever else it carries is available
 to anything that reaches the service.
+
+### With PostgreSQL or SQL Server {#external-database}
+
+SQLite needs none of this. With PostgreSQL or SQL Server, prepare the database before
+`hortval install`, in this order.
+
+**1. Create the database, its schema and Hortval's account.** Hortval creates its tables
+in that schema the first time it starts; it does not create the schema.
+
+On PostgreSQL, in `psql` as a superuser:
+
+```sql
+CREATE ROLE hortval LOGIN PASSWORD '<password>';
+CREATE DATABASE hortval;
+\c hortval
+CREATE SCHEMA hortval;
+GRANT USAGE, CREATE ON SCHEMA hortval TO hortval;
+```
+
+The account does not need to own the schema: the tables it creates are its own. Without
+`CREATE` on the schema, the migration stops with `permission denied for schema hortval`.
+
+On SQL Server, in `sqlcmd` as an administrator of the instance:
+
+```sql
+CREATE LOGIN hortval WITH PASSWORD = '<password>';
+CREATE DATABASE hortval;
+GO
+USE hortval;
+GO
+CREATE SCHEMA hortval;
+GO
+CREATE USER hortval FOR LOGIN hortval WITH DEFAULT_SCHEMA = hortval;
+ALTER ROLE db_owner ADD MEMBER hortval;
+```
+
+`DEFAULT_SCHEMA` is where Hortval creates and reads its tables; without it, they go to
+`dbo`.
+
+**2. Give the database server a certificate**, so that Hortval encrypts the connection
+and checks which server answers: see
+[Turn TLS on in PostgreSQL](../configuration/database-tls-postgresql.md#turn-tls-on-in-postgresql)
+or [Give SQL Server a certificate from your enterprise CA](../configuration/database-tls-sqlserver.md#enterprise-ca).
+The database must accept connections before Hortval is installed, so this certificate
+does not come from Hortval: request it from your CA.
+
+**3. Write the configuration and validate it.** The `database` block names the
+server by the name in its certificate; see [Database](../configuration/database.md):
+
+```yaml
+database:
+  driver: postgres
+  dsn: "postgres://hortval@db01.corp.local:5432/hortval?sslmode=verify-full&sslrootcert=system&search_path=hortval"
+```
+
+```powershell
+.\hortval.exe validate -f C:\hortval\config.yml
+```
+
+**4. Install.** `hortval install -f C:\hortval\config.yml` asks for the database password
+and writes it to `database-password.yml`, beside the installed configuration. For an
+unattended install, see [`--secrets-stdin`](#unattended-install).
+
+Before it writes anything to the database, `install` checks it as the service account:
+the encryption, the connection, and the right to create tables, in a transaction it
+rolls back:
+
+```
+database      : checked as LAB\gmsa-t0core$ (S-1-5-21-1392218957-823177774-536599661-1106)
+                Encryption: the server at t0-core.lab.local:55441 offers: encrypted, certificate verified
+                            the dsn asks for: encrypted, certificate verified
+                Connection: OK — connected as hortval on database hortval, schema hortval
+                Tables: OK — a table was created, written and read back, then rolled back
+```
+
+A refusal there returns `5`, leaves the boot unarmed, and says what to grant:
+
+```
+  Everything is installed, and LAB\gmsa-t0core$
+  (S-1-5-21-1392218957-823177774-536599661-1106) cannot serve it as it
+  stands:
+    database: cannot create a table: pq: permission denied for schema
+      hortval at column 14 (42501)
+...
+  What to do:
+    1. Grant this account the right to create tables where it connects, or
+       set database.noddl and have your DBA apply the schema.
+```
+
+Fix it, then run `install` again. The same check runs at any time with
+[`hortval database check`](../configuration/database.md#database-check), as the service
+account.
+
+**5. If the database runs on this machine**, register it as a dependency of the service.
+
+#### A database on the same machine {#local-database}
+
+The installer does not register the database as a dependency of Hortval's service. In an
+elevated console:
+
+```powershell
+sc.exe config hortval depend= MSSQLSERVER
+```
+
+```
+[SC] ChangeServiceConfig SUCCESS
+```
+
+`hortval` is the name of the resident service; use yours if `service.name` changes it.
+The database service is named:
+
+| database | service name |
+|---|---|
+| SQL Server, default instance | `MSSQLSERVER` |
+| SQL Server, named instance | `MSSQL$<instance>` |
+| PostgreSQL | as its installer registered it, for example `postgresql-x64-17` |
+
+Check the name with `Get-Service` before you write it. `sc.exe qc hortval` shows the
+dependency on its `DEPENDENCIES` line.
+
+With the dependency:
+
+- at boot, Windows starts the database before Hortval;
+- stopping the database by hand (`net stop MSSQLSERVER`) stops Hortval first.
+
+At machine shutdown, Windows ignores dependencies, and there is nothing to add: Hortval
+drains in the preshutdown phase, which ends before the database is asked to stop.
+`sc.exe query hortval` shows `ACCEPTS_PRESHUTDOWN`; SQL Server shows only
+`ACCEPTS_SHUTDOWN`. See [The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window).
+
+:::caution Remove the dependency before you remove or rename the database service
+Otherwise Hortval no longer starts:
+
+```
+[SC] StartService FAILED 1075:
+
+The dependency service does not exist or has been marked for deletion.
+```
+
+Remove the dependency with:
+
+```powershell
+sc.exe config hortval depend= /
+```
+:::
 
 ### Linux and macOS
 

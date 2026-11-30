@@ -65,16 +65,15 @@ In the order they come, with what was answered on a test machine (domain
 | Data directory | `1) C:\ProgramData\hortval` (default) | where the configuration, the database, the audit log and the logs go |
 | How does this server reach the Hortval licence backend? | `1) Directly over HTTPS` (default) | a proxy, or no access at all (each licence renewal is then a file you install) |
 
-:::caution With PostgreSQL or SQL Server, the password placeholder is not expanded
-Leaving the database password blank writes `${POSTGRES_PASSWORD}` or
-`${SQLSERVER_PASSWORD}` into the DSN. **Hortval does not read environment
-variables**: the placeholder marks what is left to fill in. Replace it with the
-password before starting. Until then, `hortval validate` refuses the file:
+With PostgreSQL or SQL Server, the wizard writes no password into the configuration, and
+says so:
 
 ```
-  - the configuration is unfinished: database.dsn still contains the placeholder ${POSTGRES_PASSWORD}. Nothing expands it — replace it with the password before starting
+The database password is not in this file: `hortval install` asks for it.
 ```
-:::
+
+Prepare the database first: see
+[With PostgreSQL or SQL Server](installation.md#external-database).
 
 Right after the template, the wizard reads the CA and the template, as you:
 

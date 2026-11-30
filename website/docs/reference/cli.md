@@ -80,6 +80,9 @@ import UninstallExitCodes from './_cli/uninstall.exit-codes.md';
 import AdcsHelp from './_cli/adcs.help.md';
 import AdcsCheckHelp from './_cli/adcs-check.help.md';
 import AdcsCheckExitCodes from './_cli/adcs-check.exit-codes.md';
+import DatabaseHelp from './_cli/database.help.md';
+import DatabaseCheckHelp from './_cli/database-check.help.md';
+import DatabaseCheckExitCodes from './_cli/database-check.exit-codes.md';
 import ServiceHelp from './_cli/service.help.md';
 import ServiceCancelHelp from './_cli/service-cancel.help.md';
 import ServiceCancelExitCodes from './_cli/service-cancel.exit-codes.md';
@@ -412,6 +415,18 @@ Every command `hortval` accepts from an operator, with its options and the exit 
 ### Exit codes {#exit-codes-adcs-check}
 
 <AdcsCheckExitCodes />
+
+## hortval database {#database}
+
+<DatabaseHelp />
+
+## hortval database check {#database-check}
+
+<DatabaseCheckHelp />
+
+### Exit codes {#exit-codes-database-check}
+
+<DatabaseCheckExitCodes />
 
 ## hortval service {#service}
 

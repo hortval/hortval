@@ -63,9 +63,8 @@ way back to 0.9.5.                       ├── audit\                      (
 ```
 
 With PostgreSQL or SQL Server there is no database file in `workdir\`: the
-database stays where it is and `database.dsn` is unchanged. **Back it up before
-the first 0.9.6 start**, which updates its schema; the rest of the procedure is
-the same.
+database stays where it is. **Back it up before the first 0.9.6 start**, which
+updates its schema; the rest of the procedure is the same.
 
 **Before you start: the service account.** 0.9.5 ran under the account that
 started it from the console. The 0.9.6 services run under the account
@@ -273,7 +272,7 @@ them beside the new ones.
 
 ### `database.dsn` is not accepted for SQLite
 
-Use `database.dir`. PostgreSQL and SQL Server keep `dsn` unchanged.
+Use `database.dir`.
 
 ### An issuance policy's `max-san` must fit the per-account limits
 

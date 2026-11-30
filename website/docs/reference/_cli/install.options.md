@@ -37,11 +37,6 @@
                                 of the files they hold; point -f at the
                                 INSTALLED configuration and no other flag
                                 is needed
---password-stdin                read the service account's password from
-                                stdin instead of asking for it, for an
-                                unattended install. Without it a console
-                                is required; a group-managed account needs
-                                no password and ignores this
 --reset-corridor-acl            write again the rights of a CORRIDOR — a
                                 level between two zones that no
                                 configuration key names, left by a zone
@@ -64,6 +59,12 @@
                                 entries are kept and reported.
                                 --override-service-account does this as
                                 well
+--secrets-stdin                 read the passwords from stdin instead of
+                                asking for them, for an unattended
+                                install: YAML, one per line —
+                                service-account-password: '…' and
+                                database-password: '…'. A secret this
+                                installation has no use for is refused
 --skip <steps>                  comma-separated steps to leave to you;
                                 each is still read and reported, never
                                 silently passed over

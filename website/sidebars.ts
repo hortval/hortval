@@ -45,6 +45,8 @@ const sidebars: SidebarsConfig = {
             'configuration/server',
             'configuration/tls',
             'configuration/database',
+            'configuration/database-tls-postgresql',
+            'configuration/database-tls-sqlserver',
             'configuration/workers',
           ],
         },

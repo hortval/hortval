@@ -15,6 +15,7 @@ diag               report what an account can do, by doing it
 install            put Hortval in place               (Windows)
 uninstall          undo what install put in place     (Windows)
 adcs               preflight ADCS authorities         (Windows)
+database           check the database: encryption, connection
 service            Windows service control surface    (Windows)
 version            build metadata
 ```

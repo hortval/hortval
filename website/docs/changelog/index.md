@@ -187,6 +187,26 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   first start of 0.9.6 records the key type of existing accounts, by itself. See
   [ACME account keys](../configuration/acme.md#acme-account-keys).
 
+- **The connection to PostgreSQL and SQL Server is checked for what it protects.**
+  `hortval database check` asks the server which encryption it offers, compares it
+  with `dsn`, names a setting that will fail or is weaker than the server allows,
+  then connects and tries to create a table, in a transaction it rolls back.
+  `hortval install` runs the same check as the service account before it writes to
+  the database. `hortval init` probes the server before asking for credentials and
+  writes the level it measured. See [PostgreSQL TLS](../configuration/database-tls-postgresql.md)
+  and [SQL Server TLS](../configuration/database-tls-sqlserver.md).
+
+- **The PostgreSQL and SQL Server password is kept out of `database.dsn`.**
+  `hortval install` asks for it and writes it to `database-password.yml`, or reads it
+  with `--secrets-stdin` for an unattended install. `dsn` states its encryption with
+  `sslmode` (PostgreSQL) or `encrypt` (SQL Server); PostgreSQL names one schema with
+  `search_path`, SQL Server a database other than `master`. See
+  [Database](../configuration/database.md#database-password).
+
+- **Supported database versions**: PostgreSQL 14 to 19, SQL Server 2017 to 2025.
+  SQL Server 2017 only with a certificate configured on the instance: the one it
+  generates for itself is refused.
+
 ### Fixes
 
 - **A request with a bad signature was refused with a type RFC 8555 does not
@@ -336,8 +356,7 @@ Hortval, the last group does not concern you.
   `audit.dir` and `logs.dir`**, each naming the directory that holds the files.
   The audit trail and the application log now default to `%CONFIGDIR%/audit` and
   `%CONFIGDIR%/logs`. Nothing is moved for you.
-- **`database.dsn` is refused for SQLite.** Use `database.dir`. PostgreSQL and
-  SQL Server keep `dsn`.
+- **`database.dsn` is refused for SQLite.** Use `database.dir`.
 - **An issuance policy's `max-san` may not exceed the per-account limits.** A
   configuration copied from the full example of earlier releases (`max-san: 50`
   with `pending-authorizations.max: 30`) is affected. Raise the limit the message

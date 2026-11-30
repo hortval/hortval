@@ -3,7 +3,7 @@ Usage:
   hortval install [-f <config> | -o <config>]
                   [--data-dir <d> | --beside-config | --in-profile]
                   [--install-dir <d>] [--no-start] [--force]
-                  [--ignore-dacl-check] [--skip <steps>] [--password-stdin]
+                  [--ignore-dacl-check] [--skip <steps>] [--secrets-stdin]
                   [--override-service-account]
                   [--reset-zone-acl] [--reset-corridor-acl]
       Puts Hortval in place. Registering the services is Windows only; a
@@ -39,17 +39,26 @@ Usage:
       write the second and not the first. Once installed, hortval <command>
       without -f reads the same configuration the service does.
 
-      An unattended install pipes the password in:
+      The database password, when the database needs one, is asked here
+      and written to database-password.yml beside the installed
+      configuration, readable by the service account and the product
+      administrators only. A file already there is kept.
 
-          <the password> | hortval install --password-stdin -f <config>
+      An unattended install gives its passwords on standard input, as YAML,
+      one per line — only those this installation uses:
+
+          service-account-password: '<the password>'
+          database-password: '<the password>'
+
+      piped into: hortval install --secrets-stdin -f <config>
 
       What each flag does is listed under Options: below. --skip accepts
       these step names, and only these:
 
           declared-account  directories  data-dir-acl  work-dir-acl
-          bin-dir  binary  config  manifest  configured-paths  event-source
-          services  recovery  preshutdown  logon-right  operators-dacl
-          boot-arming
+          bin-dir  binary  config  database-password  manifest
+          configured-paths  event-source  services  recovery  preshutdown
+          logon-right  operators-dacl  boot-arming
 
       Once the steps are done, the service account is asked whether it can
       actually work on this machine — hortval diag and hortval adcs check,
@@ -96,11 +105,6 @@ Options:
                                   of the files they hold; point -f at the
                                   INSTALLED configuration and no other flag
                                   is needed
-  --password-stdin                read the service account's password from
-                                  stdin instead of asking for it, for an
-                                  unattended install. Without it a console
-                                  is required; a group-managed account needs
-                                  no password and ignores this
   --reset-corridor-acl            write again the rights of a CORRIDOR — a
                                   level between two zones that no
                                   configuration key names, left by a zone
@@ -123,6 +127,12 @@ Options:
                                   entries are kept and reported.
                                   --override-service-account does this as
                                   well
+  --secrets-stdin                 read the passwords from stdin instead of
+                                  asking for them, for an unattended
+                                  install: YAML, one per line —
+                                  service-account-password: '…' and
+                                  database-password: '…'. A secret this
+                                  installation has no use for is refused
   --skip <steps>                  comma-separated steps to leave to you;
                                   each is still read and reported, never
                                   silently passed over
