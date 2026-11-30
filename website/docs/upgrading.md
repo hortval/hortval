@@ -207,7 +207,7 @@ The 0.9.5 `audit.log` is left as it is: see
 
 From then on, run every command with the installed binary, and edit
 `C:\ProgramData\hortval\config.yml`. A command that hands work to the services —
-`start`, `migrate`, `diag`, `backup create`… — refuses from a different binary, with
+`start`, `database migrate`, `diag`, `backup create`… — refuses from a different binary, with
 exit code `72`. Keep `C:\hortval` with the 0.9.5 binary as long as you keep the
 0.9.5 audit log.
 

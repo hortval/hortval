@@ -275,7 +275,7 @@ console. Being stopped is the control service's normal state.
 |---|---|
 | `license install`, `register`, `refresh`, `acknowledge-degraded`, `force-grace` | `install`, `uninstall` |
 | `cold-start init`, `extend`, `switch`, `status` | `init`, `validate` |
-| `migrate` | `start`, `stop`, `status` (its database half goes through the control service) |
+| `database migrate`, `database check` | `start`, `stop`, `status` (its database half goes through the control service) |
 | `backup create` — the service account reads the database; your console writes the file, which your account owns | `backup verify` |
 | `audit verify`, `list-servers`, `keys`, `rotate-key`, `revoke-key` | every `service` sub-command |
 | `node join`, `rename` | `version` |
@@ -317,7 +317,7 @@ service is running. It needs no elevation for members of `operators` or
 & "C:\Program Files\Hortval\hortval.exe" service cancel
 ```
 
-Interrupting a `migrate` leaves the schema half-applied, so it is refused unless
+Interrupting a `database migrate` leaves the schema half-applied, so it is refused unless
 you add `--force`.
 
 | Exit | Meaning |
@@ -325,4 +325,4 @@ you add `--force`.
 | `0` | the command is interrupted — or none was running |
 | `1` | refused: nothing is registered under that name, the configuration could not be read, or stopping failed |
 | `2` | bad invocation |
-| `3` | the command running is a `migrate`; `--force` overrides |
+| `3` | the command running is a `database migrate`; `--force` overrides |

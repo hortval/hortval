@@ -18,7 +18,7 @@ the time of writing.
 |---|---|---|
 | Unit (TU) | **865** | Pure logic: configuration parsing and validation, policy resolution, JWS signing and verification, anti-replay nonces, DNS scope matching, CSR validation, key handling, the asynchronous job engine, licensing decisions, rate-limit decision tables, audit-line encoding. No I/O, no database. |
 | Integration (IT) | **188** | Real database (SQLite, PostgreSQL, SQL Server), real audit file on disk, real PKI request store, full ACME handler stack wired against the storage layer. Each test runs against every supported database backend. |
-| End-to-end (E2E) | **167** | The full Hortval binary running as a subprocess. Two flavours: (1) CLI black-box — every subcommand (`serve`, `init`, `validate`, `migrate`, `license`, `cold-start`, `backup`, `audit`, `adcs check`), exit codes, error messages, **each run against every supported database backend**. (2) ACME protocol — real third-party clients (lego, certbot, acme.sh) plus a RFC-strict native client driving certificate issuance, renewal, revocation, account lifecycle, key rollover, and the full error/security path. |
+| End-to-end (E2E) | **167** | The full Hortval binary running as a subprocess. Two flavours: (1) CLI black-box — every subcommand (`serve`, `init`, `validate`, `database migrate`, `license`, `cold-start`, `backup`, `audit`, `adcs check`), exit codes, error messages, **each run against every supported database backend**. (2) ACME protocol — real third-party clients (lego, certbot, acme.sh) plus a RFC-strict native client driving certificate issuance, renewal, revocation, account lifecycle, key rollover, and the full error/security path. |
 | **Total** | **1220** | |
 
 Numbers are refreshed at every release. The count above reflects the **v0.9.5**
@@ -110,7 +110,7 @@ backend:
   server itself confirms the session was authenticated by Kerberos under a
   Windows account — a password left in the connection string cannot pass for it.
 
-**The CLI black-box suite runs against all three as well**: `migrate`, the schema
+**The CLI black-box suite runs against all three as well**: `database migrate`, the schema
 gate, the cold-start plans and `license install` are each exercised on every
 supported engine. The one exception is `backup`, SQLite-only by design in v1.
 
@@ -139,7 +139,7 @@ failures are silent and reach a database nobody can inspect afterwards.
 - **Every table created by a migration is checked to be declared**, in both
   directions — an undeclared table and a declared table that no longer
   exists both fail the suite.
-- **The generated SQL** (`hortval migrate --sql`) is compared against what
+- **The generated SQL** (`hortval database migrate --sql`) is compared against what
   a real migration executes, statement by statement, and applied
   end-to-end to confirm the resulting database satisfies the binary.
 - **Schema resolution on PostgreSQL and SQL Server** is asserted against
@@ -244,7 +244,7 @@ that keep a server running through a degraded or expired state.
 ### CLI
 
 Every subcommand and flag is exercised in the E2E suite — including
-`serve`, `init`, `validate`, `migrate`, `license`, `backup`, `audit verify`,
+`serve`, `init`, `validate`, `database migrate`, `license`, `backup`, `audit verify`,
 and the ADCS preflight `adcs check`: argument validation, exit codes, error
 messages on missing file / bad format / incompatible flag combinations,
 help output for every command level.

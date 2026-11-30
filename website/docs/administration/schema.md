@@ -9,8 +9,8 @@ description: "What the Hortval database holds, how its schema versions work, and
 
 Hortval's schema travels inside the binary. A restart applies additive changes
 on its own; anything heavier waits for an explicit
-[`hortval migrate`](./migrations.md). On a database where Hortval may not issue
-DDL (`database.noddl: true`), `hortval migrate --sql` writes the script for your
+[`hortval database migrate`](./migrations.md). On a database where Hortval may not issue
+DDL (`database.noddl: true`), `hortval database migrate --sql` writes the script for your
 DBA. Which schema an installation uses, and how to give two installations one
 each, is on the same page: [Migrations](./migrations.md).
 

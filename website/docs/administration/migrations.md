@@ -1,11 +1,11 @@
 ---
 sidebar_position: 3
-title: "Database Migrations and the hortval migrate Command"
+title: "Database Migrations: hortval database migrate"
 sidebar_label: "Migrations"
-description: "Hortval carries its schema in the binary. A restart applies only additive migrations; the rest waits for hortval migrate, or a SQL script for your DBA."
+description: "Hortval carries its schema in the binary. A restart applies only additive migrations; the rest waits for hortval database migrate, or a SQL script for your DBA."
 ---
 
-import MigrateExitCodes from '../reference/_cli/migrate.exit-codes.md';
+import MigrateExitCodes from '../reference/_cli/database-migrate.exit-codes.md';
 
 # Migrations
 
@@ -14,7 +14,7 @@ deploy alongside it.
 
 A **restart** applies only the migrations that adding nothing back could have
 survived — a new table, a new column with a default, a new non-unique index.
-Anything heavier waits for you to run `hortval migrate`. A restart is rarely
+Anything heavier waits for you to run `hortval database migrate`. A restart is rarely
 something a human decided: a crash, a reboot or a failed health check all restart
 the process, and none of them is a moment when someone is standing by with a
 backup.
@@ -54,7 +54,7 @@ backup). See [Backup](./backup.md).
 Then migrate:
 
 ```bash
-hortval migrate -f /etc/hortval/config.yml --confirm
+hortval database migrate -f /etc/hortval/config.yml --confirm
 ```
 
 `--confirm` is your acknowledgement that a backup exists. It is required only for
@@ -79,7 +79,7 @@ schema does keep evolving — a new capability usually needs a new table or colu
 — but **that is not a break**: nothing you wrote stops working, and no client of
 yours is reconfigured.
 
-Additive changes apply on restart. Anything heavier waits for `hortval migrate`,
+Additive changes apply on restart. Anything heavier waits for `hortval database migrate`,
 which is to say for a moment when you are present and holding a backup. That is
 not a constraint we impose; it is the moment you would have chosen anyway, and
 the gate exists so a restart nobody decided cannot pick it for you.
@@ -125,10 +125,10 @@ closed by the Go 1.26.9 toolchain). An older 0.9.x does not receive them, so
 staying on one means planning the configuration edits of the upgrade instead. The
 support described above starts with 1.0.0.
 
-## `hortval migrate`
+## `hortval database migrate`
 
 ```bash
-hortval migrate [-f <config>] [--confirm] [--sql [-o <file>]]
+hortval database migrate [-f <config>] [--confirm] [--sql [-o <file>]]
 ```
 
 | Flag | Effect |
@@ -148,7 +148,7 @@ prefix and re-running resumes where it stopped.
 **`--sql`** is for reviewing an upgrade, or handing it to a DBA:
 
 ```bash
-hortval migrate -f /etc/hortval/config.yml --sql > schema.sql
+hortval database migrate -f /etc/hortval/config.yml --sql > schema.sql
 ```
 
 Progress goes to standard error, so the file runs as-is. Apply it **whole** — it
@@ -159,7 +159,7 @@ numbered in comments, so a client's "error at statement 12" points somewhere.
 
 | Situation | What to do |
 |---|---|
-| A breaking migration is pending | back up, then `hortval migrate --confirm` |
+| A breaking migration is pending | back up, then `hortval database migrate --confirm` |
 | The database is **newer** than the binary | run a newer Hortval, or restore a backup taken before the upgrade |
 | Ahead on one module, behind on another — a failed upgrade followed by a rollback | restore, or move to the latest release, which carries every version involved |
 | A migration that already ran no longer matches this binary | run the build that produced this database, or restore a backup |
@@ -173,12 +173,12 @@ For accounts that hold no schema rights:
 ```yaml
 database:
   driver: sqlserver
-  dsn: "sqlserver://hortval:secret@sqlserver01:1433?database=hortval"
+  dsn: "sqlserver://hortval@sql01.corp.local:1433?database=hortval&encrypt=true"
   noddl: true
 ```
 
 Hortval then emits no DDL. It checks the schema at startup and refuses to run if
-anything is missing; `hortval migrate` writes the script for your DBA instead of
+anything is missing; `hortval database migrate` writes the script for your DBA instead of
 applying it.
 
 The account still needs to **read** the catalog. That is what distinguishes "the
@@ -199,10 +199,10 @@ data. That is an Active / Passive pair; it is also what an accident looks like
 from the database's side. For two separate installations, give each one a schema:
 
 ```yaml
-# PostgreSQL — the default search path sends every installation to `public`
+# PostgreSQL — search_path names the schema, one per installation
 database:
   driver: postgres
-  dsn: "postgres://hortval:secret@db01:5432/shared?search_path=hortval"
+  dsn: "postgres://hortval@db01.corp.local:5432/shared?sslmode=verify-full&sslrootcert=system&search_path=hortval"
 ```
 
 On SQL Server the schema comes from the database user, not the connection string:
@@ -219,8 +219,19 @@ instance, and takes another application's tables away when they are not.
 
 ## If a migration fails
 
-Hortval logs the failing module and statement, then stops; the schema may be
-partially migrated. Restore the backup taken before the run, or fix the cause and
-run `hortval migrate` again — what already applied is skipped.
+A run that fails before applying anything returns `1` and leaves the schema as it was —
+here, an account without the right to create tables:
+
+```
+Applying 14 migration(s)...
+[ERROR] Command failed  err=ACME: pq: permission denied for schema hortval at position 2:28 (42501)
+
+Nothing was applied: the schema is untouched. Fix the cause and run
+`hortval database migrate` again
+```
+
+A run that stops after applying some migrations returns `4`: what was applied stays.
+Restore the backup taken before the run, or fix the cause and run
+`hortval database migrate` again — what already applied is skipped.
 
 See [Schema Reference](./schema.md) for what the tables hold.

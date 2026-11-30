@@ -288,7 +288,7 @@ A warning does not change the exit code; a failed connection does. Options and e
 | `dsn` | — | Connection string. **PostgreSQL and SQL Server only** — not accepted for SQLite, which uses `dir`. Never carries the password, which goes in `database-password.yml` |
 | `dir` | `%WORKDIR%/db.sqlite` | **Since 0.9.6.** Directory holding the database (SQLite only). The file inside is always `db.sqlite` |
 | `path` | — | **Until 0.9.5.** Replaced by `dir`; a configuration carrying it will not load. See [Upgrading](../upgrading.md) |
-| `noddl` | `false` | The application account holds no schema rights. Hortval never issues DDL: it checks the schema at startup, refuses to run if anything is missing, and `hortval migrate` writes the SQL for your DBA instead of applying it. See [Migrations](../administration/migrations.md). |
+| `noddl` | `false` | The application account holds no schema rights. Hortval never issues DDL: it checks the schema at startup, refuses to run if anything is missing, and `hortval database migrate` writes the SQL for your DBA instead of applying it. See [Migrations](../administration/migrations.md). |
 | `ping-timeout-sec` | `10` | Timeout for the startup connectivity check |
 | `max-idle-conn` | `2` (SQLite), `5` (others) | Maximum idle connections |
 | `max-conn` | `10` | Maximum open connections |
@@ -299,7 +299,7 @@ A warning does not change the exit code; a failed connection does. Options and e
 
 The schema travels inside the binary — no external SQL files. A restart applies
 **additive** migrations on its own; anything that cannot be undone by doing
-nothing waits for an explicit `hortval migrate`. See
+nothing waits for an explicit `hortval database migrate`. See
 [Migrations](../administration/migrations.md) for the full contract, the `--sql`
 output, and the `noddl` mode.
 

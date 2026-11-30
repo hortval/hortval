@@ -35,8 +35,6 @@ import ColdStartSwitchHelp from './_cli/cold-start-switch.help.md';
 import ColdStartSwitchExitCodes from './_cli/cold-start-switch.exit-codes.md';
 import ColdStartStatusHelp from './_cli/cold-start-status.help.md';
 import ColdStartStatusExitCodes from './_cli/cold-start-status.exit-codes.md';
-import MigrateHelp from './_cli/migrate.help.md';
-import MigrateExitCodes from './_cli/migrate.exit-codes.md';
 import BackupHelp from './_cli/backup.help.md';
 import BackupCreateHelp from './_cli/backup-create.help.md';
 import BackupCreateExitCodes from './_cli/backup-create.exit-codes.md';
@@ -83,6 +81,8 @@ import AdcsCheckExitCodes from './_cli/adcs-check.exit-codes.md';
 import DatabaseHelp from './_cli/database.help.md';
 import DatabaseCheckHelp from './_cli/database-check.help.md';
 import DatabaseCheckExitCodes from './_cli/database-check.exit-codes.md';
+import DatabaseMigrateHelp from './_cli/database-migrate.help.md';
+import DatabaseMigrateExitCodes from './_cli/database-migrate.exit-codes.md';
 import ServiceHelp from './_cli/service.help.md';
 import ServiceCancelHelp from './_cli/service-cancel.help.md';
 import ServiceCancelExitCodes from './_cli/service-cancel.exit-codes.md';
@@ -235,14 +235,6 @@ Every command `hortval` accepts from an operator, with its options and the exit 
 ### Exit codes {#exit-codes-cold-start-status}
 
 <ColdStartStatusExitCodes />
-
-## hortval migrate {#migrate}
-
-<MigrateHelp />
-
-### Exit codes {#exit-codes-migrate}
-
-<MigrateExitCodes />
 
 ## hortval backup {#backup}
 
@@ -427,6 +419,14 @@ Every command `hortval` accepts from an operator, with its options and the exit 
 ### Exit codes {#exit-codes-database-check}
 
 <DatabaseCheckExitCodes />
+
+## hortval database migrate {#database-migrate}
+
+<DatabaseMigrateHelp />
+
+### Exit codes {#exit-codes-database-migrate}
+
+<DatabaseMigrateExitCodes />
 
 ## hortval service {#service}
 

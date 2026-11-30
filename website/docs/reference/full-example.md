@@ -40,7 +40,7 @@ database:
   conn-max-idle-time: 1m  # Default: 1m (postgres/sqlserver), unset for SQLite
   noddl: false            # true when the account holds no schema rights:
                           # Hortval issues no DDL, checks the schema at startup,
-                          # and `hortval migrate` writes the SQL for your DBA
+                          # and `hortval database migrate` writes the SQL for your DBA
 
 # ── Server ────────────────────────────────────────────────────────────────────
 server:

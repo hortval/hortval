@@ -125,7 +125,7 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 - **One schema migration, additive**: it stores the part of an error the client
   is shown on orders, authorizations and challenges, and indexes the
   pending-authorization quota per account. A restart applies it. With
-  `database.noddl: true`, `hortval migrate --sql` writes the script for your DBA
+  `database.noddl: true`, `hortval database migrate --sql` writes the script for your DBA
   before the upgrade: [Migrations](../administration/migrations.md).
 
 - **A client can deactivate an authorization** (RFC 8555 §7.5.2). Its order, if
@@ -400,7 +400,7 @@ Hortval, the last group does not concern you.
   | situation | was | now |
   |---|---|---|
   | `hortval validate` refuses the configuration, or cannot find or read it | `2` | `1` |
-  | `hortval migrate` stopped partway; running it again finishes | `1` | `4` |
+  | `hortval database migrate` stopped partway; running it again finishes | `1` | `4` |
   | `hortval backup create --allow-incomplete` produced a backup whose integrity check failed | `2` | `7` |
   | `hortval cold-start extend` or `hortval license force-grace` without `--confirm`: a preview, nothing written | `0` | `3` |
   | `hortval init -o <file>` where the file already exists | `1` | `3` |
@@ -410,6 +410,8 @@ Hortval, the last group does not concern you.
 
   </details>
 
+- **`hortval migrate` is now `hortval database migrate`**, with the same flags
+  and exit codes. `hortval migrate` answers `unknown command`, exit `2`.
 - **A command is required.** `hortval` on its own, or `hortval -f config.yml`,
   no longer starts the server: it prints the short help and exits `2`. Start it
   with `hortval serve -f <config>`, as the registered services do.
