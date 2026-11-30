@@ -122,6 +122,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'administration/diag',
             'administration/authority',
+            'administration/database-errors',
             'administration/logging',
             'administration/antivirus-edr',
           ],

@@ -277,6 +277,9 @@ Encryption: the server at 192.168.161.30:55434 offers: encrypted, certificate no
 Connection: FAILED — tls: failed to verify certificate: x509: cannot validate certificate for 192.168.161.30 because it doesn't contain any IP SANs
 ```
 
+When Hortval itself cannot open the database, the frame it prints is explained in
+[Database connection errors](../administration/database-errors.md).
+
 A warning does not change the exit code; a failed connection does. Options and exit codes:
 [`hortval database check`](../reference/cli.md#database-check).
 
