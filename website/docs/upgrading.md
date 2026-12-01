@@ -348,7 +348,7 @@ undoing what 0.9.6 did.
   at that file, or move the three files back. 0.9.5 starts on it and says so:
 
   ```
-  ACME: the database is ahead of this binary, but every version above it declares an older binary may run — v2:revertcompat
+  ACME: the database is ahead of this binary, but every version above it declares an older binary may run — v2:revertcompat, v3:revertcompat
   ```
 - **The licence.** 0.9.5 reads the licence as it stood when 0.9.6 first started.
   A licence installed or renewed under 0.9.6 is not seen by 0.9.5.
@@ -610,6 +610,9 @@ workdir: "%CONFIGDIR%/workdir"
 database:
   path: "%WORKDIR%/db.sqlite"
 ```
+
+From 0.9.6 the key is `database.dir`: see
+[Three keys name a directory, not a file](#three-keys-name-a-directory-not-a-file).
 
 The refusal names the setting, and when a live installation sits where the value
 resolved, it prints the exact line to write.

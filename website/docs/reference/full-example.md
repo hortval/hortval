@@ -105,8 +105,8 @@ tls-certificate-manager:
       mode: pki                        # files | pki | letsencrypt (beta)
       authority: ca1                   # pki mode — authority name
       # files mode fields (use instead of authority):
-      # local-cert-file: "C:\\hortval\\tls\\fullchain.pem"
-      # local-key-file: "C:\\hortval\\tls\\privkey.pem"
+      # local-cert-file: "C:\\ProgramData\\hortval\\tls\\fullchain.pem"
+      # local-key-file: "C:\\ProgramData\\hortval\\tls\\privkey.pem"
 
 # ── DNS Validation Profiles ───────────────────────────────────────────────────
 dns-validation-profiles:

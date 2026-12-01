@@ -195,7 +195,15 @@ for**; the template says what the CA will **sign**. You align them by hand.
 `hortval install` runs the same comparison: a key the configuration offers and
 the template refuses stops it from arming the start (exit `5`). At each start,
 the server checks that the CA answers, that the template is published and that
-the service account may enroll on it; it does not compare the keys again.
+the service account may enroll on it. It also compares the template's usages with
+what the authority issues. A difference is logged as an error, and copied to the
+Windows event log, and the server still starts:
+
+```
+time=2026-12-01T13:03:43.557Z level=ERROR msg="Diagnostic: adcs-template" server_id=522397a3-19fd-471b-91b5-f29f155c100f service=main detail="ca1: template \"ACME-Template-Server-SrvCli\" puts clientAuth (1.3.6.1.5.5.7.3.2) in every certificate, which authority \"ca1\" does not issue (ESC1) (run `hortval adcs check` for the detail and the fix)" took=395.5926ms
+```
+
+The start does not compare the keys again.
 
 A declaration looser than the template turns a clean refusal by Hortval into a CA
 denial mid-issuance; one stricter than the template refuses requests the CA would

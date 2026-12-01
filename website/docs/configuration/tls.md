@@ -19,8 +19,8 @@ tls-certificate-manager:
       hosts:
         - "acme.corp.internal"
       mode: files
-      local-cert-file: "C:\\hortval\\tls\\fullchain.pem"
-      local-key-file: "C:\\hortval\\tls\\privkey.pem"
+      local-cert-file: "C:\\ProgramData\\hortval\\tls\\fullchain.pem"
+      local-key-file: "C:\\ProgramData\\hortval\\tls\\privkey.pem"
   file-watch-interval: 5s
 ```
 
@@ -62,8 +62,8 @@ Hortval reads the certificate and key from disk. Use this when you manage the se
 bundles:
   - name: public
     mode: files
-    local-cert-file: "C:\\hortval\\tls\\fullchain.pem"
-    local-key-file: "C:\\hortval\\tls\\privkey.pem"
+    local-cert-file: "C:\\ProgramData\\hortval\\tls\\fullchain.pem"
+    local-key-file: "C:\\ProgramData\\hortval\\tls\\privkey.pem"
 ```
 
 Hortval watches the files for changes and reloads automatically (controlled by `file-watch-interval`).
@@ -322,8 +322,8 @@ tls-certificate-manager:
       hosts:
         - "acme.example.com"
       mode: files                 # certificate obtained elsewhere, e.g. DNS-01
-      local-cert-file: "/etc/hortval/fullchain.pem"
-      local-key-file: "/etc/hortval/privkey.pem"
+      local-cert-file: "C:\\ProgramData\\hortval\\tls\\fullchain.pem"
+      local-key-file: "C:\\ProgramData\\hortval\\tls\\privkey.pem"
 ```
 
 :::info One failed authorization per issuance is expected
@@ -353,14 +353,14 @@ tls-certificate-manager:
       hosts:
         - "acme.corp.internal"
       mode: files
-      local-cert-file: "/etc/hortval/tls/internal.pem"
-      local-key-file: "/etc/hortval/tls/internal.key"
+      local-cert-file: "C:\\ProgramData\\hortval\\tls\\internal.pem"
+      local-key-file: "C:\\ProgramData\\hortval\\tls\\internal.key"
 
     - name: dmz
       hosts:
         - "acme.dmz.example.com"
       mode: files
-      local-cert-file: "/etc/hortval/tls/dmz.pem"
-      local-key-file: "/etc/hortval/tls/dmz.key"
+      local-cert-file: "C:\\ProgramData\\hortval\\tls\\dmz.pem"
+      local-key-file: "C:\\ProgramData\\hortval\\tls\\dmz.key"
 ```
 

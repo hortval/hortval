@@ -45,7 +45,7 @@ issuance-policies:
 | `dns.deny` | No | DNS names to explicitly reject |
 | `max-san` | No | Maximum DNS SAN entries in one order. Default: `100`. `0` takes the default; a negative value is refused. It may not exceed `rate-limiting.pending-authorizations.max` nor `rate-limiting.order-creation.san-budget-per-account-per-hour` — see [Limits and the largest order](./rate-limiting.md#limits-and-the-largest-order). |
 | `signature.allowed-algorithms` | No | Allowed signing algorithms. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
-| `signature.min-rsa-bits` | No | Minimum RSA size of the key in the CSR. Default: `3072`. Floor: `2048`. It does not apply to the ACME account key: an RSA account key is accepted from 2048 to 8192 bits, whatever this setting. |
+| `signature.min-rsa-bits` | No | Minimum RSA size of the key in the CSR. Default: `3072`. Floor: `2048`. It does not apply to the ACME account key, which [`acme.account-key`](./acme.md#acme-account-keys) governs. |
 | `signature.allowed-ec-curves` | No | Allowed EC curves. Empty = secure defaults. **A non-empty list replaces the defaults — it does not add to them.** |
 
 ## DNS Scope Rules

@@ -145,7 +145,10 @@ Closes ESC1, ESC2, ESC3, ESC15 and ESC17. Most findings live here.
 ### Publish only what is enrolled
 
 A template is enrollable only once a CA publishes it. List what each CA
-publishes, and the full definition of every template in the forest:
+publishes, and the full definition of every template in the forest. The
+`certutil` commands of this page that read or change the CA run on the CA itself.
+Those that only read it also run from another machine with
+`-config "<CA host>\<CA name>"`, as in `certutil -config "PKI\LAB-RootCA" -catemplates`.
 
 ```
 certutil -catemplates
@@ -273,7 +276,7 @@ Write access on any of these equals control of the CA:
   `certificateTemplates` attribute is the published list), `Certificate
   Templates`, `AIA`, `CDP` and `OID`;
 - **`NTAuthCertificates`**: a CA certificate added there is trusted for domain
-  logon. Review it with `certutil -viewstore -enterprise NTAuth` and account
+  logon. List it with `certutil -enterprise -store NTAuth` and account
   for every entry.
 
 Run the same `Get-Acl` review on these containers. Write rights outside
@@ -539,7 +542,7 @@ clean run after each change is the acceptance test for this page.
 - **Validity.** Short validity bounds the damage of a certificate you have not
   yet found. The CA caps every template at its own maximum; set it to the
   longest validity any template legitimately needs, and set each template well
-  below it, a few months for server certificates that renew automatically:
+  below it, 30 to 90 days for server certificates that renew automatically:
 
   ```
   certutil -setreg CA\ValidityPeriodUnits 1

@@ -32,7 +32,7 @@ The CRA does not arrive all at once (Art. 71(2)).
 | Date | What applies |
 |---|---|
 | **11 June 2026** | The provisions on notified bodies (Chapter IV): the bodies that can assess products start being designated |
-| **11 September 2026** | Reporting of actively exploited vulnerabilities and severe incidents (Art. 14): early warning within 24 h, notification within 72 h, final report within 14 days. It applies to every product in scope, including those placed on the market before December 2027 |
+| **11 September 2026** | Reporting of actively exploited vulnerabilities and severe incidents (Art. 14): early warning within 24 h, notification within 72 h, final report within 14 days of a corrective measure being available (one month after the notification, for a severe incident). It applies to every product in scope, including those placed on the market before December 2027 |
 | **11 December 2027** | Everything else — essential requirements, conformity assessment, EU declaration of conformity, CE marking, technical file |
 
 Reports are filed on the Single Reporting Platform that ENISA operates under
@@ -57,7 +57,7 @@ permissions and signs. Hortval holds no CA key, and signs no certificate, no CRL
 and no OCSP response.
 
 Hortval also checks what comes back. Every certificate the CA returns is checked
-before it is delivered; one that fails is revoked and blocks its authority (see
+before it is delivered; one that fails is revoked, unless the authority keeps revocations local, and blocks its authority (see
 [Security controls → Detect](controls.md#detect)). Hortval adds controls on both
 sides of the CA; it does not take its place.
 
@@ -113,7 +113,7 @@ the time of the change.
 |---|---|
 | **Regular security reviews** | One internal security review of the code so far; v0.9.4 resolved its findings (see the [changelog](../changelog/index.md), *Security* section of each release). A second review is planned before 1.0.0. Two dated reviews are what makes them *regular* in the sense of Annex I Part II(3); until then, the cadence is one review before each major release |
 | **Declared support period** | Before 1.0.0, security fixes ship on the latest 0.9.x only. From 1.0.0, they ship on the latest minor release, and on the previous one for three months after its successor is released ([Versions and support](../administration/migrations.md#versions-and-support)). From 1.0.0, a configuration change is converted for you rather than rewritten by hand, so moving to the latest release keeps a product covered beyond that. Art. 13(8) asks for at least five years per product; the end date itself is not declared yet, and we will not publish one we might have to bring forward |
-| **Secure development lifecycle, written up as such** | The practice exists — mandatory review rules, a written definition of done, schema-change and dependency-upgrade procedures. It is not yet presented as a single documented SDL, which is what Art. 13(1) asks for |
+| **Secure development lifecycle, written up as such** | The practice exists — mandatory review rules, a written definition of done, schema-change and dependency-upgrade procedures. It is not yet presented as a single documented SDL, the form in which it shows that the product is designed, developed and produced to Annex I Part I (Art. 13(1)) |
 | **Product risk assessment and threat model** | Our security work to date has been code-level review. A product-level risk assessment, in the form EN 40000-1-2 sets out, and a published threat model for the audit chain are separate deliverables |
 | **Storage encryption** | Database transport security is being tightened; encryption at rest is delegated to your database and filesystem today |
 
@@ -128,12 +128,12 @@ not a backlog we are behind on.
 
 - Conformity assessment route and the assessment itself (Art. 32)
 - EU declaration of conformity (Art. 28) and CE marking (Art. 30)
-- Technical file (Art. 31, Annex VII) and its ten-year retention
-- Declared end-of-life date and the advance notice that goes with it (Art. 13(8))
-- Automatic distribution of security updates (Art. 14(2)(a)) — Hortval is
+- Technical file (Art. 31, Annex VII) and its ten-year retention (Art. 13(13))
+- Declared end date of the support period, and a notice to users when it is reached (Art. 13(19))
+- Automatic distribution of security updates (Annex I Part I(2)(c)) — Hortval is
   updated by replacing a signed binary; there is no update channel yet
 - A defined process for re-running the risk assessment after a significant
-  change (Annex I I(1))
+  change (Art. 13(3))
 
 ## Reporting a vulnerability
 
@@ -147,7 +147,7 @@ the endpoint to point it at.
 If we determine a reported vulnerability is being actively exploited, the Art. 14
 clocks start when we become aware of it: an early warning on ENISA's Single
 Reporting Platform within 24 hours, a notification within 72 hours, a final
-report within 14 days. We keep affected users informed of the vulnerability and
+report within 14 days of a corrective measure being available. We keep affected users informed of the vulnerability and
 of the corrective measures available; that obligation sits with us, and does not
 go through the platform.
 

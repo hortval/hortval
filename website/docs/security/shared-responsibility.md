@@ -21,8 +21,8 @@ surrounding environment worth confirming together.
 ## Certificate validity periods
 
 **Where it's handled**: for ADCS authorities, certificate validity comes entirely
-from the ADCS template. Hortval honors it as-is (the 90-day limit only applies to
-the built-in `fake` test PKI).
+from the ADCS template. Hortval honors it as-is. Only the built-in `fake` test PKI sets
+the validity itself, with its `certificate-validity` (90 days by default).
 
 **What Hortval checks**: the validity period, on the issued certificate. This
 check never refuses: a certificate valid for longer than the authority's
@@ -40,8 +40,8 @@ template, not by Hortval. Hortval constrains what an ACME **client** may request
 in its CSR (Server Authentication only; extra EKUs are rejected unless you allow
 them via `csr.allowed-extra-eku`) — but the template decides what the issued
 certificate carries. A template that hands out the Certificate Request Agent EKU
-(`1.3.6.1.4.1.311.20.2.1`, also called Enrollment Agent) or Any Purpose is the
-classic ESC3 case.
+(`1.3.6.1.4.1.311.20.2.1`, also called Enrollment Agent) is the classic ESC3
+case; one that hands out Any Purpose, or no EKU at all, is ESC2.
 
 **What Hortval checks**, before and after issuance:
 
@@ -102,7 +102,8 @@ run on it.
 
 ## Enforced entirely by Hortval (for reference)
 
-Handled in Hortval code, no operator action needed. These rules apply to the
+Hortval applies these rules without any setting, except the one the list names.
+They apply to the
 **request** Hortval forwards to the CA; what the issued certificate carries is
 decided by the certificate template (see
 [Extended Key Usage on the issued certificate](#extended-key-usage-on-the-issued-certificate-incl-esc3)):
