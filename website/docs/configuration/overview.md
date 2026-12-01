@@ -70,7 +70,7 @@ Hortval avoids requiring explicit configuration for common cases:
 - If `rate-limiting` is omitted → the defaults of [Rate limiting](rate-limiting.md): 1200 requests/min per IP, 10 accounts/h per IP, 100 orders/h per account, 5 issuances of the same name set per 7 days, 5 failed validations per (account, hostname) per hour, 300 in-flight pending authorizations per account
 - If `renewal-info` is omitted → ARI is still active with default window (last third of cert lifetime, 48h wide, 6h `Retry-After`)
 - If `audit` is omitted → the audit trail is enabled, in `%CONFIGDIR%/audit`, as dated segments cut every 50 MB and at each start
-- If `logs` is omitted → the log goes to stderr, which is the Windows event log for the service; `logs.dir` defaults to `%CONFIGDIR%/logs`
+- If `logs` is omitted → the log goes to stderr in a console; for the Windows service, to files in `%CONFIGDIR%/logs`, cut at 100 MB and each UTC day, none deleted, with warnings and errors copied to the Windows event log
 
 ## `workdir`
 

@@ -55,9 +55,9 @@ Every ACME request is logged with the client's IP address, HTTP method and path.
 The address is taken from the connection, or from the header named in
 `server.remote-ip-header` when Hortval runs behind a reverse proxy.
 
-Log files rotate according to `logs.rotate.max-size-mb` and
-`logs.rotate.max-backups`, both set in your configuration. Rotation is what
-bounds how long this data is kept.
+Log files rotate according to `logs.rotate.max-size-mb` and `logs.rotate.daily`.
+By default no segment is deleted: set `logs.rotate.max-backups` to bound how long
+this data is kept, or remove closed segments yourself.
 
 ### The audit trail
 

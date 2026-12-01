@@ -500,6 +500,6 @@ The unit itself is yours; we do not ship one, because we do not test one.
 
 ### After deployment
 
-- Logs land in the Windows Event Log and in the configured log file. See [Logging](../administration/logging.md) for tuning log format and per-service levels, and for keeping stderr captured.
+- Logs land in `C:\ProgramData\hortval\logs\`, with warnings and errors copied to the Windows event log. See [Logging](../administration/logging.md) for the format, rotation and retention, and per-service levels.
 - Make sure your monitoring picks up restarts and license-related warnings — see [License enforcement](../administration/license-enforcement.md) for the events emitted at boot and on every refused order.
 - Plan for backups of the work directory (database + audit log) — see [Backup and restore](../administration/backup.md).

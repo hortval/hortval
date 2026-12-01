@@ -2,19 +2,23 @@
 sidebar_position: 1
 title: "Configuring Log Level, Format, Destination and Rotation"
 sidebar_label: "Logging"
-description: "The logs section sets the level, format, destination and rotation of Hortval's structured log, plus per-service levels. Startup lines never reach the log file."
+description: "Set the level, format, destination and rotation of Hortval's log: under the Windows service, rotated files plus a copy of warnings in the event log."
 ---
 
 # Logging
 
 Hortval uses structured logging with configurable level, format, output, and per-service overrides.
 
+Run as a Windows service, Hortval writes its log to files in
+`C:\ProgramData\hortval\logs\` by default, and copies the warnings and errors to the
+Windows event log, source `Hortval`. See [Where logs go](#where-logs-go).
+
 :::caution Startup lines do not go to the log file
 The configured destination is installed once the configuration has been read.
 The lines emitted before that point never appear in the log file: in a console
 they go to **stderr**, and under the Windows service manager to the **Windows
-event log**, source `Hortval`. When startup is *refused*, the log file is not
-created at all, and the whole refusal goes to that same place.
+event log**, source `Hortval`. When startup is refused before that point, the
+log file is not written, and the whole refusal goes to that same place.
 :::
 
 ## Configuration
@@ -25,9 +29,11 @@ logs:
   format: json
   output: file
   dir: "C:\\ProgramData\\hortval\\logs"
+  eventlog-level: warn
   rotate:
     max-size-mb: 100
-    max-backups: 10
+    daily: true
+    max-backups: 30
   services:
     DB-Driver: warn
     acme-server: debug
@@ -38,14 +44,19 @@ logs:
 
 ## Fields
 
+`hortval init` writes no `logs` section, so the defaults below apply. `eventlog-level`
+and `rotate.daily`, like every key of this section, are written by hand.
+
 | Field | Default | Description |
 |---|---|---|
 | `level` | `info` | Global log level: `debug`, `info`, `warn`, `error`, `off`. `off` (alias `none`) fully suppresses logs and is most useful as a per-service override. |
-| `format` | *(empty)* | `json`, `text`, or left empty to let the destination decide — see [Where logs go](#where-logs-go). Anything else is refused at startup. |
-| `output` | `stderr` | `stderr`, `stdout`, `file`, or `eventlog` (Windows). See [Where logs go](#where-logs-go). |
-| `dir` | `%CONFIGDIR%/logs` | Directory holding the log. The file inside is always `hortval.log`, and rotated segments sit beside it — see [Rotation](#rotation). |
-| `rotate.max-size-mb` | `0` | Size at which a new segment is started. `0` disables rotation: a single file grows indefinitely. |
-| `rotate.max-backups` | `5` | Number of **closed** segments kept. `0` keeps only the one being written; `-1` never deletes. |
+| `format` | *(empty)* | `json`, `text`, or left empty to let the destination decide — see [The `format` rule](#the-format-rule). Anything else is refused at startup. |
+| `output` | `stderr` | `stderr`, `stdout`, `file`, or `eventlog` (Windows). Under the Windows service manager, `stderr` and `stdout` mean the file. See [Where logs go](#where-logs-go). |
+| `dir` | `%CONFIGDIR%/logs` | Directory holding the log files — see [Rotation](#rotation). |
+| `eventlog-level` | `warn` | Windows only, when the log goes to a file: the lowest level copied to the Windows event log. `warn` copies warnings and errors, `error` copies errors, `off` copies nothing. Refused next to `output: eventlog`, which already receives every level, and by a binary built for Linux. |
+| `rotate.max-size-mb` | `100` | Size at which a new segment is started. `0` turns rotation off: a single `hortval.log` grows indefinitely. |
+| `rotate.daily` | `true` | Also start a new segment when the UTC day changes. |
+| `rotate.max-backups` | `-1` | Number of **closed** segments kept. `-1` never deletes; `0` keeps only the one being written. |
 | `services` | empty | Per-service log level overrides |
 | `tags` | empty | User-defined labels added to every log entry — useful for Grafana/Loki filtering |
 
@@ -53,30 +64,68 @@ logs:
 
 ### Under the Windows Service Control Manager
 
-A service started by the SCM **has no stderr**: the handle is closed, and a write
-to it fails without an error anyone sees. So `stderr` and `stdout` resolve to the
-**Windows event log** there, under the source `Hortval`, so one configuration
-reads the same in a console and under the service manager.
+A service started by the SCM **has no stderr**. So `stderr` and `stdout` — the
+default — resolve to the **log file** in `dir` there, and the warnings and errors
+are copied to the **Windows event log**, source `Hortval`. One configuration reads
+the same in a console and under the service manager.
 
-The resolution is narrow on purpose. It applies only when the SCM started the
-process **directly**. Under NSSM, a scheduled task or a redirected `.bat`, stderr
-is a real pipe somebody arranged, and nothing is redirected — write
-`output: eventlog` explicitly if you want the event log in those cases.
+The resolution applies only when the SCM started the process **directly**. Under
+NSSM, a scheduled task or a redirected `.bat`, stderr is a real pipe somebody
+arranged, and nothing is redirected.
 
-`output: file` is never redirected: a path you named is a path you get.
-
-Hortval states the outcome once at startup, because it cannot be read from the
-YAML:
+Hortval states the outcome at startup, as a line of the log file:
 
 ```
-Logs destination resolved for this launch mode  configured=stderr effective=eventlog format=text
+{"time":"2026-11-30T15:44:35.1222026Z","level":"INFO","msg":"Logs destination resolved for this launch mode; warnings and errors are also copied to the Windows event log","server_id":"522397a3-19fd-471b-91b5-f29f155c100f","service":"main","configured":"stderr","effective":"file","format":"json"}
 ```
+
+With `eventlog-level: error`, the line ends `errors are also copied to the Windows
+event log`; with `off`, it stops at `for this launch mode`.
+
+### The copy in the event log
+
+On Windows, when the log goes to a file, each line at `eventlog-level` or above is
+written to the file **and** to the event log: a warning as a `Warning` event, an
+error as an `Error` event, in text. Hortval writes nothing below that level to the
+event log, so an `Information` event from `Hortval` comes from a startup window,
+not from the running server.
+
+`output: eventlog` sends **every** line to the event log, and no file is written.
+`eventlog-level` is then refused:
+
+```
+logs.eventlog-level is set with logs.output=eventlog, which already receives every level — remove logs.eventlog-level, or use logs.output=file to keep every line in a file and a copy of the warnings in the event log
+```
+
+### When the log directory cannot be written
+
+If the service account cannot write in `dir`, Hortval refuses to start, with exit
+code 1. `hortval start` shows the refusal, and the same lines go to the Windows
+event log:
+
+```
+starting doclog and watching it boot — Ctrl+C stops it.
+
+time=2026-11-30T20:17:03.863Z level=WARN msg="Logs are NOT going where the configuration asks" service=main err="logx: create segment C:\\ProgramData\\hortval-doclog\\logs\\hortval.20261130T201703Z.ms857.log: open C:\\ProgramData\\hortval-doclog\\logs\\hortval.20261130T201703Z.ms857.log: Access is denied." configured=file until_then=eventlog
+time=2026-11-30T20:17:03.926Z level=ERROR msg="Failed to install logging" server_id=522397a3-19fd-471b-91b5-f29f155c100f service=main err="logx: create segment C:\\ProgramData\\hortval-doclog\\logs\\hortval.20261130T201703Z.ms925.log: open C:\\ProgramData\\hortval-doclog\\logs\\hortval.20261130T201703Z.ms925.log: Access is denied."
+
+Logging could not be installed, so nothing after this would be recorded
+  Why, under the service account : hortval diag remote
+  Why, under yours               : hortval diag
+
+
+doclog started, refused its boot, and stopped (exit 1).
+```
+
+`hortval install -f <config> --force` gives the service account its rights on `dir`
+again, and removes a deny entry on it.
 
 ### The `format` rule
 
 An **empty** `format` means "decide from the destination": `text` on the event
-log, `json` everywhere else. A value you write is honoured everywhere, including
-on the event log — if you ship it to a SIEM, write `format: json` and you get it.
+log, `json` everywhere else, the log file included. A value you write is honoured
+everywhere, including on the event log — if you ship it to a SIEM, write
+`format: json` and you get it.
 
 The reason for the default: the event log is read by a person, in a viewer that
 wraps every entry in its own boilerplate. JSON in there is unreadable at exactly
@@ -93,11 +142,11 @@ Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Hortval'} -
 ```
 
 ```
-TimeCreated      : 11/12/2026 8:58:33 AM
-LevelDisplayName : Information
-Message          : Started successfully - the boot is complete and this server is now serving. Point your ACME clients
-                   at https://t0-core.lab.local:9443/acme/directory  server_id=bdef352b-1290-4ea4-8925-e13fdc2b4f89
-                   service=main
+TimeCreated      : 11/30/2026 4:23:03 PM
+LevelDisplayName : Warning
+Message          : COLD-START MODE: plan=free, 167h21m0s remaining before shutdown (window ends 2026-12-07 15:44 UTC).
+                   Install a license, or run `hortval cold-start extend --confirm` for 7 more days.
+                   server_id=522397a3-19fd-471b-91b5-f29f155c100f  service=license
 ```
 
 Without the source — after `hortval uninstall --log-source`, or before the first
@@ -143,53 +192,65 @@ filtering afterwards — `Get-WinEvent -MaxEvents 40 | Where-Object …` takes t
 past that window.
 
 :::warning `debug` and the event log
-The event log is a fixed-size ring shared with the whole system. At `level:
-debug` Hortval writes an entry per database query — enough to push other
-applications' events out of it. Use a per-service override, or `output: file`,
-when you need debug on a service.
+The event log is a fixed-size ring shared with the whole system. With
+`output: eventlog` and `level: debug`, Hortval writes an entry per database query —
+enough to push other applications' events out of it. Keep `output: eventlog` at
+`info` or above; for debug, use the log file.
 :::
 
 ### Startup banners
 
 The framed blocks Hortval prints when it refuses to start — no licence, schema
 mismatch, cold-start expired — follow the same destination as the rest. In a
-console they go to stderr; under the SCM they arrive in the event log as a single
-entry, frame included.
+console they go to stderr. Under the SCM they go to the log file, and are copied to
+the event log as an `Error` event; a refusal before the configuration is read goes
+to the event log only.
 
 ## Rotation
 
-When `output: file` and `rotate.max-size-mb` is greater than zero, Hortval writes
-dated segments in `dir` and never renames them:
+When the log goes to a file, Hortval writes dated segments in `dir` and never
+renames them. It starts a new segment when the one being written reaches
+`max-size-mb`, and when the UTC day changes (`daily`):
 
 ```
-logs.dir: C:\ProgramData\hortval\logs
-
-C:\ProgramData\hortval\logs\
-    hortval.log                            <- being written
-    hortval.20260726T091702Z.ms123.log     <- closed
-    hortval.20260726T104417Z.ms008.log     <- closed
+hortval.20261130T154434Z.ms572.log     <- closed when the UTC day changed
+hortval.20261201T001714Z.ms495.log     <- being written
+install.log
 ```
 
-The suffix is a UTC timestamp, so the alphabetical order of the file names is
-their chronological order. A closed segment is never reopened, which is what
-makes it safe to copy or archive.
+`install.log` is written by `hortval install`, not by the server.
 
-**Configure your log collector with `dir` and a `*.log` pattern.** To follow the
-live file interactively:
+The name carries the UTC time the segment was opened, so the alphabetical order of
+the file names is their chronological order. A restart continues the segment being
+written. A closed segment is never reopened, which is what makes it safe to copy or
+archive.
+
+**Configure your log collector with `dir` and a `hortval.*.log` pattern**, which leaves `install.log` out. To follow
+the segment being written:
 
 ```powershell
-Get-Content -Wait C:\ProgramData\hortval\logs\hortval.log
+Get-ChildItem C:\ProgramData\hortval\logs\hortval.*.log | Sort-Object Name | Select-Object -Last 1 | Get-Content -Wait -Tail 2 -Encoding UTF8
 ```
+
+```
+{"time":"2026-11-30T16:24:11.3700612Z","level":"INFO","msg":"Started successfully — the boot is complete and this server is now serving. Point your ACME clients at https://t0-core.lab.local:9743/acme/directory","server_id":"522397a3-19fd-471b-91b5-f29f155c100f","service":"main"}
+{"time":"2026-11-30T16:24:11.3806119Z","level":"WARN","msg":"COLD-START MODE: plan=free, 167h20m0s remaining before shutdown (window ends 2026-12-07 15:44 UTC). Install a license, or run `hortval cold-start extend --confirm` for 7 more days.","server_id":"522397a3-19fd-471b-91b5-f29f155c100f","service":"license"}
+```
+
+The file is UTF-8: without `-Encoding UTF8`, Windows PowerShell 5.1 shows `—` as `�?`.
+
+With `max-size-mb: 0`, rotation is off: Hortval writes a single
+`hortval.log`, which grows indefinitely.
 
 If a rotation cannot complete — an antivirus holding the file, a full disk, a
 permissions problem — Hortval keeps writing to the current segment, reports the
 reason, and retries later. Nothing is lost. Under the Windows service manager the
-reason goes to the Windows event log, as a warning from the source `Hortval`;
-everywhere else, to stderr.
+reason is also copied to the Windows event log, as a warning from the source
+`Hortval`.
 
-`max-backups` bounds disk usage at roughly `max-backups × max-size-mb`. It
-defaults to **5**. With this configuration, up to 5 closed segments of 100 MB are
-kept, 500 MB in all:
+Hortval deletes no segment by default (`max-backups: -1`). Set `max-backups` to
+bound disk usage at roughly `max-backups × max-size-mb`. With this configuration,
+up to 30 closed segments of 100 MB are kept, 3 GB in all:
 
 ```yaml
 logs:
@@ -197,7 +258,7 @@ logs:
   dir: "C:\\ProgramData\\hortval\\logs"
   rotate:
     max-size-mb: 100
-    max-backups: 5
+    max-backups: 30
 ```
 
 :::note Permissions

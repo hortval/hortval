@@ -61,15 +61,17 @@ server:
 logs:
   level: info             # debug | info | warn | error
   format: json            # json | text
-  output: file            # stderr | stdout | file
-  # The directory holding the log; the file inside is always hortval.log.
-  # Rotated segments are written beside it as
+  output: file            # stderr | stdout | file | eventlog; under the Windows service, stderr and stdout mean file
+  # The directory holding the log. Segments are written as
   # hortval.<UTC timestamp>Z.<discriminant>.log and are never renamed, so point
   # log collectors at the directory. Default: %CONFIGDIR%/logs.
   dir: "%WORKDIR%/logs"
+  # Not asked by hortval init (no key of this section is): written by hand.
+  # eventlog-level: warn  # Windows only, log in a file: copied to the event log from this level; warn | error | off
   rotate:
-    max-size-mb: 100
-    max-backups: 10                    # closed segments kept; 0 = none, -1 = never delete
+    max-size-mb: 100                   # default 100; 0 = a single hortval.log, no rotation
+    daily: true                        # also cut when the UTC day changes; default true
+    max-backups: 30                    # closed segments kept; default -1 = never delete, 0 = none
   services:               # Per-service log level overrides
     DB-Driver: warn
     adcs-native: info

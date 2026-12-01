@@ -26,12 +26,23 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   The `service:` section, the account it runs as and the group you can allow to
   start it: [Windows services](../configuration/service.md).
 
-- **Under the service manager, messages go to the Windows event log.** `stderr`
-  and `stdout` resolve there — the SCM attaches no console, so a write to stderr
-  fails without anyone seeing it. This includes the framed refusal banners, which
-  is the one place a plain-text message matters most. `output: file` is never
-  redirected, and neither is anything running under NSSM, a scheduled task or a
-  redirected `.bat`, where stderr is a real pipe somebody arranged.
+- **Under the service manager, the log goes to a file, and warnings to the Windows
+  event log.** `stderr` and `stdout`, the default, resolve to the log file in
+  `logs.dir` (`%CONFIGDIR%/logs`): the SCM attaches no console, so a write to
+  stderr fails without anyone seeing it. On Windows, whenever the log goes to a
+  file, its warnings and errors are also copied to the event log, source
+  `Hortval`; the new key `logs.eventlog-level` sets that copy to `warn`, `error` or
+  `off`. Nothing is redirected under NSSM, a scheduled task or a redirected
+  `.bat`, where stderr is a real pipe somebody arranged. Lines written before the
+  configuration is read still go to the event log. See
+  [Where logs go](../administration/logging.md#where-logs-go).
+
+- **The log file rotates by default, and nothing is deleted.** A new segment starts
+  at 100 MB (`logs.rotate.max-size-mb`) and when the UTC day changes (new key
+  `logs.rotate.daily`); `logs.rotate.max-backups` defaults to `-1`, which deletes
+  no segment. Segments are named `hortval.<UTC time>Z.ms<nnn>.log`; a single
+  `hortval.log` is written only with `max-size-mb: 0`. Set `max-backups` to bound
+  disk usage. See [Rotation](../administration/logging.md#rotation).
 
 - **Every command's help was rewritten for whoever runs the product.** Each one
   now states what it CHANGES — or that it changes nothing — whether it is safe

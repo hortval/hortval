@@ -202,8 +202,8 @@ For immediate effect on a running instance, restart the service after import.
 ## Checking License Status
 
 ```powershell
-# Windows — tail the Hortval log
-Get-Content "C:\ProgramData\hortval\hortval.log" -Tail 20
+# Windows — the end of the segment being written
+Get-ChildItem C:\ProgramData\hortval\logs\hortval.*.log | Sort-Object Name | Select-Object -Last 1 | Get-Content -Tail 20 -Encoding UTF8
 ```
 
 ```bash
