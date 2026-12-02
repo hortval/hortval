@@ -7,7 +7,7 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 
 # Changelog
 
-## v0.9.6 — unreleased
+## v0.9.6 - 2026-12-02
 
 *Installs as a Windows service, checks every certificate before it is delivered,
 and signs its audit trail.*

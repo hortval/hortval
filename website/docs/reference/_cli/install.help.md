@@ -6,6 +6,7 @@ Usage:
                   [--ignore-dacl-check] [--skip <steps>] [--secrets-stdin]
                   [--override-service-account]
                   [--reset-zone-acl] [--reset-corridor-acl]
+                  [--trust-issued-certificate]
       Puts Hortval in place. Registering the services is Windows only; a
       configuration that declares no service account installs on any
       platform.

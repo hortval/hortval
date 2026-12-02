@@ -1,6 +1,6 @@
 ```text
 Usage:
-  hortval adcs check [-f <config>] [--operator] [--force]
+  hortval adcs check [-f <config>] [--operator] [--force] [--issue]
       Checks each ADCS authority in your configuration before you rely on
       it: that the CA answers, that the certificate template is published,
       what key it demands, and whether the account may request a certificate

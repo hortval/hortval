@@ -4,11 +4,10 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 // Which version the site serves at its root.
 //
-// 0.9.5 is frozen as its own version, and serves the root until 0.9.6 ships:
-// `current` then holds the 0.9.6 pages, under /next/ with an "unreleased"
-// banner. Flip this to 'current' the day 0.9.6 ships: the root then serves
-// 0.9.6, and 0.9.5 moves to /0.9.5/ with an "unmaintained" banner, as 0.9.4
-// did on 2026-08-22.
+// 0.9.6 serves the root since it shipped on 2026-12-02; 0.9.5 sits under
+// /0.9.5/ with an "unmaintained" banner, as 0.9.4 did on 2026-08-22. Before a
+// release, '0.9.5' kept the shipped version at the root and `current` under
+// /next/ with an "unreleased" banner.
 //
 // `lastVersion`, the version entries and the CI's Markdown export all follow
 // from this constant — one line to change, and scripts/check-urls.mjs checks
@@ -17,7 +16,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 // (The assertion keeps the comparison below legal: TypeScript narrows a const
 // to its initializer.)
 type RootVersion = '0.9.5' | 'current';
-const ROOT_VERSION = '0.9.5' as RootVersion;
+const ROOT_VERSION = 'current' as RootVersion;
 const SHIPPED = ROOT_VERSION === 'current';
 
 const config: Config = {
