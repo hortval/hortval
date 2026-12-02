@@ -16,18 +16,23 @@ the time of writing.
 
 | Category | Tests | What it verifies |
 |---|---|---|
-| Unit (TU) | **865** | Pure logic: configuration parsing and validation, policy resolution, JWS signing and verification, anti-replay nonces, DNS scope matching, CSR validation, key handling, the asynchronous job engine, licensing decisions, rate-limit decision tables, audit-line encoding. No I/O, no database. |
-| Integration (IT) | **188** | Real database (SQLite, PostgreSQL, SQL Server), real audit file on disk, real PKI request store, full ACME handler stack wired against the storage layer. Each test runs against every supported database backend. |
-| End-to-end (E2E) | **167** | The full Hortval binary running as a subprocess. Two flavours: (1) CLI black-box — every subcommand (`serve`, `init`, `validate`, `database migrate`, `license`, `cold-start`, `backup`, `audit`, `adcs check`), exit codes, error messages, **each run against every supported database backend**. (2) ACME protocol — real third-party clients (lego, certbot, acme.sh) plus a RFC-strict native client driving certificate issuance, renewal, revocation, account lifecycle, key rollover, and the full error/security path. |
-| **Total** | **1220** | |
+| Unit (TU) | **2,319** | Pure logic: configuration parsing and validation, policy resolution, JWS signing and verification, anti-replay nonces, DNS scope matching, CSR validation, key handling, the asynchronous job engine, licensing decisions, rate-limit decision tables, audit-line encoding. No I/O, no database. |
+| Integration (IT) | **264** | Real database (SQLite, PostgreSQL, SQL Server), real audit file on disk, real PKI request store, full ACME handler stack wired against the storage layer. Each test runs against every supported database backend. |
+| End-to-end (E2E) | **487** | The full Hortval binary running as a subprocess. Four flavours: (1) CLI black-box — every subcommand (`serve`, `init`, `validate`, `database migrate`, `license`, `cold-start`, `backup`, `audit`, `adcs check`), exit codes, error messages, **each run against every supported database backend**. (2) ACME protocol — real third-party clients (lego, certbot, acme.sh) plus a RFC-strict native client driving certificate issuance, renewal, revocation, account lifecycle, key rollover, and the full error/security path. (3) Installation — `hortval install` on a real Windows machine, then the service started and serving a certificate issued by the CA. (4) Windows service — the product driven by the Service Control Manager and judged on what it leaves behind. |
+| **Total** | **3,070** | |
 
-Numbers are refreshed at every release. The count above reflects the **v0.9.5**
-line — **+168 tests since v0.9.4**.
+Numbers are refreshed at every release. The count above reflects the **v0.9.6**
+line. Counted with the same rule, v0.9.5 had 1,230: **+1,840 tests since
+v0.9.5**. By module, the end-to-end tests split into the CLI (226), installation
+(115), ACME protocol (98), Windows service (29) and scenario (19) suites.
 
 These count test *functions*, not executions. Most run several times — once per
-database backend — so a full run reports a much larger figure: the v0.9.5
-Windows run executed **5,680** tests across 39 phases, with **80** skipped and
+database backend — so a full run reports a much larger figure: the v0.9.6
+Windows run executed **14,571** tests across 46 phases, with **226** skipped and
 no failure.
+
+The Integration count follows the path rule below, so it understates what
+touches a database: many tests outside it also run against the three engines.
 
 Every skip — including a skipped sub-case inside a larger test — is declared in
 a reference kept under version control, and every full run compares against it
@@ -81,6 +86,9 @@ Directory Certificate Services authority:
 - **Revocation propagated to the CA**, then confirmed on the authority itself
   — a revoked certificate is verified as revoked at the source, not only in
   Hortval's own records.
+- **What the CA returns** — each issued certificate is checked before it is
+  delivered; a certificate that fails is refused, revoked at the CA, and its
+  authority blocked. Played against a real ADCS authority.
 - **Onboarding checks** — the `adcs check` command and the setup wizard verify
   that the CA is reachable, that the certificate template is published, and
   read the template's key requirements, so common misconfigurations surface
@@ -117,6 +125,11 @@ supported engine. The one exception is `backup`, SQLite-only by design in v1.
 Concurrent-writer behaviour (serialisable retry) and dialect-specific edge
 cases (UUID handling, NULL semantics in unique indexes, cascade chain
 restrictions on SQL Server) are all covered.
+
+**Engine versions**: the storage suite runs on PostgreSQL 14 to 19 and SQL
+Server 2017 to 2025, SQL Server 2025 with strict encryption included. The
+encryption of the database connection is checked against what `dsn` asks for,
+across a matrix of 58 server configurations.
 
 Test isolation is per-schema rather than per-database on PostgreSQL and SQL
 Server: each test gets its own schema, and on SQL Server its own login and user
@@ -169,7 +182,8 @@ Hortval manages its own TLS certificate, and each source is exercised:
 - **Internal PKI** — issued and automatically renewed from a configured
   authority, with the key algorithm and strength selectable to match the CA
   template (see [Microsoft ADCS integration](#microsoft-adcs-integration)).
-- **Let's Encrypt** — automatic ACME issuance.
+- **Let's Encrypt** (beta) — the issuance wiring. It is not run against Let's
+  Encrypt's staging environment.
 - Startup acquisition, renewal timing, and local caching are all covered.
 
 ### Resilience &amp; recovery
@@ -200,11 +214,11 @@ Hortval manages its own TLS certificate, and each source is exercised:
 
 ### Rate limiting
 
-End-to-end suite (7 tests) under a tight profile, covering global denial,
+An end-to-end suite under a tight profile, covering global denial,
 account-creation throttling, order-creation throttling, duplicate-certificate
 refusal, failed-validation back-off, and the pending-authorization cap.
 
-A further 22 tests cover the two per-address buckets: refusal of a misbehaving
+Further tests cover the two per-address buckets: refusal of a misbehaving
 address, isolation of its neighbours, whitelist exemption, threshold weighting,
 and the outcomes that deliberately do not count as abuse (stale nonce, expired
 order, licence refusal).
@@ -256,11 +270,22 @@ help output for every command level.
 - Refusal to overwrite an existing target.
 - Verify against a corrupted file / missing tables / wrong driver.
 
+### Installation and Windows service
+
+- **A real installation**, on a Windows machine, under a gMSA, a domain account
+  and NetworkService, on SQLite, PostgreSQL and SQL Server: the service is armed,
+  starts, and serves a certificate issued by the CA.
+- **The rights it leaves**: one pass looks at the same installation from four
+  identities and checks what each one may read and change.
+- **The service under the Service Control Manager**: started, stopped and
+  drained by the service manager, and judged on what it leaves behind.
+
 ### Cross-platform
 
 The suite runs on Linux and macOS for every release, and **the whole suite runs
-on Windows** — not a subset. The v0.9.5 Windows run executed 39 phases across
-the three database backends with no failure.
+on Windows** — not a subset. The v0.9.6 Windows run executed 46 phases across
+the three database backends with no failure, and the run repeated after the last
+fix passed all 46.
 
 That matters because Windows is where the product is deployed, and several
 behaviours exist only there: where files land once the working directory is
@@ -286,6 +311,9 @@ numbers are reproducible without judgement calls:
 
 A test that touches both a database and a real subprocess counts as E2E
 (the more demanding category wins).
+
+The repository's own tooling is not counted: the tests of the release pipeline
+and of the build tools check that tooling, not the product.
 
 ## Where the numbers come from
 
