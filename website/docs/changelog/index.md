@@ -9,9 +9,52 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 
 ## v0.9.6 — unreleased
 
-*Runs as a service, and can prove where its messages went.*
+*Installs as a Windows service, checks every certificate before it is delivered,
+and signs its audit trail.*
+
+### Highlights
+
+- **An installer.** `hortval install` puts the binary, the configuration, the
+  data and its rights, and the two Windows services in place, under a dedicated
+  service account; `hortval uninstall` takes them away. See
+  [Installer and Windows service](#installer-and-windows-service).
+- **Every certificate the CA returns is checked before it is delivered.** One
+  that fails is revoked and its authority blocked. `hortval adcs check` reads the
+  template as the service account sees it. See [What the CA returns](#what-the-ca-returns).
+- **A signed audit trail**, verified from the files alone with the fingerprint of
+  its key. See [Audit trail](#audit-trail).
+- **PostgreSQL and SQL Server connections are checked for their encryption**, and
+  the password leaves the configuration. See [Databases](#databases).
+- **One ACME account for a whole fleet**, one issuance policy for ECDSA and RSA
+  clients, and validation timeouts you set. See [ACME](#acme).
+- **`hortval diag`** says why a service does not start, as the service account
+  sees the machine.
 
 ### What this release gives you
+
+#### Installer and Windows service
+
+- **`hortval install` puts the whole installation in place**, from an elevated
+  console: the binary, the configuration, the data tree with its access lists,
+  the two Windows services, and the licence or cold-start window you chose.
+  Hortval runs under a dedicated service account, a gMSA if you choose, not
+  LocalSystem. Every step checks what is already in place before it acts, so
+  running `install` again puts the rights back without touching what is correct.
+  See [Installation](../getting-started/installation.md).
+
+  `hortval uninstall` undoes it. With no flag it deletes the two services and
+  keeps the data, the configuration, the binary and the rights; the report lists
+  what is left and the command that would take it. See
+  [`hortval uninstall`](../administration/uninstall.md).
+
+- **The commands that read or change an installation run as its service
+  account.** With `service.account` declared, the console hands the command to
+  the control service, which runs it under that account and stops; the output and
+  the exit code come back to your console. Exit `69` means the hand-over failed,
+  `72` that this binary is not the one the service runs. Three groups, given by
+  SID, say who may do what: `service.operators` run Hortval's commands,
+  `service.admins` also replace the binary, `service.auditors` read the evidence.
+  See [Commands run as the service account](../configuration/service.md#commands-run-as-the-service-account).
 
 - **Hortval runs as a Windows service.** It answers the Service Control Manager,
   reports progress while it starts, drains on stop, and asks for the
@@ -25,6 +68,31 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
 
   The `service:` section, the account it runs as and the group you can allow to
   start it: [Windows services](../configuration/service.md).
+
+- **`hortval service preshutdown`** reads, and sets, the window Windows grants a
+  service at machine shutdown. The default for a service nobody configured is ten
+  seconds — shorter than the drain most installations want, and nothing reports
+  the truncation. `hortval install` sets it from the configuration, and
+  `--set` realigns it after a timeout changes: see
+  [The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window).
+
+- **`hortval diag` checks what a start needs** — the directories, the identity,
+  the database, the configuration's rules, the CA and the template — for you
+  and for the service account, and changes nothing. The same checks run at every
+  start of the service. See [diag](../administration/diag.md).
+
+- **`service.adcs-preflight` says when `certutil.exe` may run**: at every start
+  (`boot`, the default), only when you ask (`on-demand`), or `never`. See
+  [When certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run).
+
+- **`hortval uninstall --rights --account <account>`** removes the right to log on
+  as a service from the account you name, and needs no configuration. See
+  [The right to log on as a service](../administration/uninstall.md#the-right-to-log-on-as-a-service).
+
+- **A second node is declared before it serves.** On a passive node, the start
+  is refused until `hortval node join` has run on it; a machine renamed, migrated
+  or moved to another domain is declared with `hortval node rename`. See
+  [Node identity](../administration/deployment-topology.md#node-identity).
 
 - **Under the service manager, the log goes to a file, and warnings to the Windows
   event log.** `stderr` and `stdout`, the default, resolve to the log file in
@@ -44,27 +112,110 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   `hortval.log` is written only with `max-size-mb: 0`. Set `max-backups` to bound
   disk usage. See [Rotation](../administration/logging.md#rotation).
 
-- **Every command's help was rewritten for whoever runs the product.** Each one
-  now states what it CHANGES — or that it changes nothing — whether it is safe
-  to run again, and what is left behind if it stops partway. Design rationale,
-  internal references and ticket numbers are gone from all of them.
-
-  `hortval -hh` opens with **the words this product uses** — the resident, the
-  control service, a zone, a corridor, the marker, a window — each explained
-  once, in one place. Several commands were readable only if you already knew
-  those words.
-
-  Two corrections worth naming, because they may change what you do:
-  `hortval service credentials` now says plainly that it does NOT change the
-  account's password, only what the services are told it is — change it in your
-  directory first. And `hortval install` and `hortval uninstall` no longer claim
-  that elevation is always required: it is needed to register the services, so a
-  configuration that declares no service account does not need an elevated
-  console.
-
 - **`logs.format` decides from the destination when you leave it empty**: text on
   the event log, json everywhere else. A value you write is honoured everywhere.
   See [Logging](../administration/logging.md).
+
+#### What the CA returns
+
+- **Every certificate the CA returns is checked before it is delivered**: the
+  key it certifies, its names, its usages, whether it is a CA certificate, its
+  signature, whether it authenticates as a directory account, its issuance
+  policies and its critical extensions. A certificate that fails is not
+  delivered: it is revoked at the CA, and its authority is blocked until you
+  unlock it. In `pki` mode, Hortval's own HTTPS certificate goes through the same
+  check. See [What the authority returns](../configuration/authorities.md#what-the-authority-returns).
+
+- **`hortval authority`** shows the state of each authority and the certificates
+  refused under it, revokes those certificates, unlocks an authority, and asks
+  the CA for a test certificate with `issue`. `hortval adcs check --issue` runs
+  the same test after its checks. See [Refused certificates and blocked
+  authorities](../administration/authority.md).
+
+- **`hortval adcs check` reads the template's usages and issuance policies.** A
+  template that grants more than the authority issues is reported as `[!!]`, and
+  one that needs a CA manager's approval as `[WARN]`. See
+  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
+
+- **`hortval adcs check` answers as the service account**, and checks that it may
+  enroll on the certificate template, groups expanded the way the CA expands
+  them. A template it may not enroll on is a `[FAIL]`, exit `1`. `--operator`
+  probes as you. `hortval install` runs the same check. See
+  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
+
+- **Hortval serves ECDSA and RSA clients from one issuance policy.** An authority
+  can now declare the key its own template signs, so two pinned templates no
+  longer need a policy each with the DNS scope copied into both:
+  [Serving both EC and RSA clients](../configuration/adcs.md#serving-both-ec-and-rsa-clients).
+
+  Existing configurations keep working unchanged.
+
+- **`acme.account-key` sets which keys an ACME account may use.** A list of key
+  types and a minimum RSA size. Left out, it accepts what Hortval already accepted,
+  so no client is refused. A narrower setting applies to existing accounts too, and
+  `hortval status` counts the accounts it would refuse before you restart. The
+  first start of 0.9.6 records the key type of existing accounts, by itself. See
+  [ACME account keys](../configuration/acme.md#acme-account-keys).
+
+#### Audit trail
+
+- **Every audit line is signed**, and a trail can be checked without the
+  database: `hortval audit verify -dir <directory> -trust <fingerprint>`.
+  `hortval audit keys` prints the fingerprint in use. The key rotates on its own
+  within a month, and each rotation means handing the new fingerprint over. See
+  [The signing key](../administration/audit.md#the-signing-key).
+
+#### Databases
+
+- **The connection to PostgreSQL and SQL Server is checked for what it protects.**
+  `hortval database check` asks the server which encryption it offers, compares it
+  with `dsn`, names a setting that will fail or is weaker than the server allows,
+  then connects and tries to create a table, in a transaction it rolls back.
+  `hortval install` runs the same check as the service account before it writes to
+  the database. `hortval init` probes the server before asking for credentials and
+  writes the level it measured. See [PostgreSQL TLS](../configuration/database-tls-postgresql.md)
+  and [SQL Server TLS](../configuration/database-tls-sqlserver.md).
+
+- **The PostgreSQL and SQL Server password is kept out of `database.dsn`.**
+  `hortval install` asks for it and writes it to `database-password.yml`, or reads it
+  with `--secrets-stdin` for an unattended install. `dsn` states its encryption with
+  `sslmode` (PostgreSQL) or `encrypt` (SQL Server); PostgreSQL names one schema with
+  `search_path`, SQL Server a database other than `master`. See
+  [Database](../configuration/database.md#database-password).
+
+- **Every start names the database schema it writes to**:
+  `Database schema in use  schema=…`. Two instances sharing a schema share their
+  data, so give each installation its own. See [Schema](../configuration/database.md#schema).
+
+- **One schema migration, additive**: it stores the part of an error the client
+  is shown on orders, authorizations and challenges, and indexes the
+  pending-authorization quota per account. A restart applies it. With
+  `database.noddl: true`, `hortval database migrate --sql` writes the script for your DBA
+  before the upgrade: [Migrations](../administration/migrations.md).
+
+- **Supported database versions**: PostgreSQL 14 to 19, SQL Server 2017 to 2025.
+  SQL Server 2017 only with a certificate configured on the instance: the one it
+  generates for itself is refused.
+
+#### ACME
+
+- **One ACME account can serve a whole fleet**, such as cert-manager on a
+  Kubernetes cluster. The per-account defaults of `rate-limiting` are raised:
+
+  | key | before | now |
+  |---|---|---|
+  | `order-creation.orders-per-account-per-hour` | 20 | 100 |
+  | `order-creation.order-burst` | 5 | 20 |
+  | `order-creation.san-budget-per-account-per-hour` | 100 | 300 |
+  | `pending-authorizations.max` | 30 | 300 |
+
+  A configuration that sets these keys keeps its values.
+
+- **An identical `newOrder` receives the pending order** of the same account
+  instead of a new one, when that order has at least one hour left and all its
+  authorizations are still pending. It consumes no order token, no name budget
+  and no pending-authorization quota, and the audit trail records `order.reuse`:
+  [Order reuse](../configuration/rate-limiting.md#order-reuse).
 
 - **Validation timeouts are yours to set**, in the new
   [`acme`](../configuration/acme.md) section, and they follow one shape: you set what
@@ -96,127 +247,38 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   chain it walked, instead of being reported as an address your `resolved-ip-policy`
   had refused.
 
-- **`hortval service preshutdown`** reads, and sets, the window Windows grants a
-  service at machine shutdown. The default for a service nobody configured is ten
-  seconds — shorter than the drain most installations want, and nothing reports
-  the truncation. `hortval install` sets it from the configuration, and
-  `--set` realigns it after a timeout changes: see
-  [The machine shutdown window](../administration/shutdown.md#the-machine-shutdown-window).
-
-- **Hortval serves ECDSA and RSA clients from one issuance policy.** An authority
-  can now declare the key its own template signs, so two pinned templates no
-  longer need a policy each with the DNS scope copied into both:
-  [Serving both EC and RSA clients](../configuration/adcs.md#serving-both-ec-and-rsa-clients).
-
-  Existing configurations keep working unchanged.
-
-- **One ACME account can serve a whole fleet**, such as cert-manager on a
-  Kubernetes cluster. The per-account defaults of `rate-limiting` are raised:
-
-  | key | before | now |
-  |---|---|---|
-  | `order-creation.orders-per-account-per-hour` | 20 | 100 |
-  | `order-creation.order-burst` | 5 | 20 |
-  | `order-creation.san-budget-per-account-per-hour` | 100 | 300 |
-  | `pending-authorizations.max` | 30 | 300 |
-
-  A configuration that sets these keys keeps its values.
-
-- **An identical `newOrder` receives the pending order** of the same account
-  instead of a new one, when that order has at least one hour left and all its
-  authorizations are still pending. It consumes no order token, no name budget
-  and no pending-authorization quota, and the audit trail records `order.reuse`:
-  [Order reuse](../configuration/rate-limiting.md#order-reuse).
+- **A client can deactivate an authorization** (RFC 8555 §7.5.2). Its order, if
+  still `pending` or `ready`, becomes `invalid`; the audit trail records
+  `authorization.deactivate`. Caddy does this for an order it abandons.
 
 - **The terms of service are yours to set.** `acme.terms-of-service` names the
   URL of your certificate policy: it is announced in the directory, and an
   account request that does not agree to it is refused. Left empty, the default,
   no agreement is asked. See [ACME](../configuration/acme.md).
 
-- **One schema migration, additive**: it stores the part of an error the client
-  is shown on orders, authorizations and challenges, and indexes the
-  pending-authorization quota per account. A restart applies it. With
-  `database.noddl: true`, `hortval database migrate --sql` writes the script for your DBA
-  before the upgrade: [Migrations](../administration/migrations.md).
+#### Operating it
 
-- **A client can deactivate an authorization** (RFC 8555 §7.5.2). Its order, if
-  still `pending` or `ready`, becomes `invalid`; the audit trail records
-  `authorization.deactivate`. Caddy does this for an order it abandons.
+- **Every command's help was rewritten for whoever runs the product.** Each one
+  now states what it CHANGES — or that it changes nothing — whether it is safe
+  to run again, and what is left behind if it stops partway. Design rationale,
+  internal references and ticket numbers are gone from all of them.
 
-- **Every certificate the CA returns is checked before it is delivered**: the
-  key it certifies, its names, its usages, whether it is a CA certificate, its
-  signature, whether it authenticates as a directory account, its issuance
-  policies and its critical extensions. A certificate that fails is not
-  delivered: it is revoked at the CA, and its authority is blocked until you
-  unlock it. In `pki` mode, Hortval's own HTTPS certificate goes through the same
-  check. See [What the authority returns](../configuration/authorities.md#what-the-authority-returns).
+  `hortval -hh` opens with **the words this product uses** — the resident, the
+  control service, a zone, a corridor, the marker, a window — each explained
+  once, in one place. Several commands were readable only if you already knew
+  those words.
 
-- **`hortval authority`** shows the state of each authority and the certificates
-  refused under it, revokes those certificates, unlocks an authority, and asks
-  the CA for a test certificate with `issue`. `hortval adcs check --issue` runs
-  the same test after its checks. See [Refused certificates and blocked
-  authorities](../administration/authority.md).
-
-- **`hortval adcs check` reads the template's usages and issuance policies.** A
-  template that grants more than the authority issues is reported as `[!!]`, and
-  one that needs a CA manager's approval as `[WARN]`. See
-  [Preflight your setup](../configuration/adcs.md#preflight-your-setup-hortval-adcs-check).
-
-- **`hortval uninstall --rights --account <account>`** removes the right to log on
-  as a service from the account you name, and needs no configuration. See
-  [The right to log on as a service](../administration/uninstall.md#the-right-to-log-on-as-a-service).
+  Two corrections worth naming, because they may change what you do:
+  `hortval service credentials` now says plainly that it does NOT change the
+  account's password, only what the services are told it is — change it in your
+  directory first. And `hortval install` and `hortval uninstall` no longer claim
+  that elevation is always required: it is needed to register the services, so a
+  configuration that declares no service account does not need an elevated
+  console.
 
 - **In `files` mode, each reload of the server certificate is written to the
   log**, and a certificate and key pair that cannot be used is reported once for
   each change. See [TLS certificate manager](../configuration/tls.md).
-
-- **Every audit line is signed**, and a trail can be checked without the
-  database: `hortval audit verify -dir <directory> -trust <fingerprint>`.
-  `hortval audit keys` prints the fingerprint in use. The key rotates on its own
-  within a month, and each rotation means handing the new fingerprint over. See
-  [The signing key](../administration/audit.md#the-signing-key).
-
-- **`hortval adcs check` answers as the service account**, and checks that it may
-  enroll on the certificate template, groups expanded the way the CA expands
-  them. A template it may not enroll on is a `[FAIL]`, exit `1`. `--operator`
-  probes as you. `hortval install` runs the same check. See
-  [Enrollment rights](../configuration/adcs.md#enrollment-rights).
-
-- **`hortval diag` checks what a start needs** — the directories, the identity,
-  the database, the configuration's rules, the CA and the template — for you
-  and for the service account, and changes nothing. The same checks run at every
-  start of the service. See [diag](../administration/diag.md).
-
-- **`service.adcs-preflight` says when `certutil.exe` may run**: at every start
-  (`boot`, the default), only when you ask (`on-demand`), or `never`. See
-  [When certutil may run](../configuration/service.md#adcs-preflight-when-certutil-may-run).
-
-- **`acme.account-key` sets which keys an ACME account may use.** A list of key
-  types and a minimum RSA size. Left out, it accepts what Hortval already accepted,
-  so no client is refused. A narrower setting applies to existing accounts too, and
-  `hortval status` counts the accounts it would refuse before you restart. The
-  first start of 0.9.6 records the key type of existing accounts, by itself. See
-  [ACME account keys](../configuration/acme.md#acme-account-keys).
-
-- **The connection to PostgreSQL and SQL Server is checked for what it protects.**
-  `hortval database check` asks the server which encryption it offers, compares it
-  with `dsn`, names a setting that will fail or is weaker than the server allows,
-  then connects and tries to create a table, in a transaction it rolls back.
-  `hortval install` runs the same check as the service account before it writes to
-  the database. `hortval init` probes the server before asking for credentials and
-  writes the level it measured. See [PostgreSQL TLS](../configuration/database-tls-postgresql.md)
-  and [SQL Server TLS](../configuration/database-tls-sqlserver.md).
-
-- **The PostgreSQL and SQL Server password is kept out of `database.dsn`.**
-  `hortval install` asks for it and writes it to `database-password.yml`, or reads it
-  with `--secrets-stdin` for an unattended install. `dsn` states its encryption with
-  `sslmode` (PostgreSQL) or `encrypt` (SQL Server); PostgreSQL names one schema with
-  `search_path`, SQL Server a database other than `master`. See
-  [Database](../configuration/database.md#database-password).
-
-- **Supported database versions**: PostgreSQL 14 to 19, SQL Server 2017 to 2025.
-  SQL Server 2017 only with a certificate configured on the instance: the one it
-  generates for itself is refused.
 
 ### Fixes
 
@@ -330,6 +392,19 @@ description: "Every Hortval release, and the Certeasy releases before it: what e
   service has withdrawn.** Its help promised one, but the command refused such a
   licence and the start ignored the window. A withdrawn licence is replaced with
   `hortval license refresh`.
+
+- **A graceful stop on SQLite took five seconds and lost its last writes**: the
+  final audit checkpoint, and the result of the jobs still running, which then
+  ran again at the next start. The stop is now immediate, and those writes are
+  kept.
+
+- **A malformed DNS answer, or what a client's target sent back, could stop the
+  server**, and the same input could stop it again after the restart. The
+  lookup or the probe that met it now fails on its own, and the server goes on.
+
+- **SQL Server: a connection whose transaction was cancelled went back to the
+  pool** before its `ROLLBACK` was acknowledged, and the next request could run
+  on it. Such a connection is now discarded.
 
 ### Security
 

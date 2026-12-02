@@ -18,8 +18,8 @@ cost you.
 
 | | What changes | What you do |
 |---|---|---|
-| `1.0.1` → `1.0.2` | fixes | replace the binary, restart |
-| `1.0` → `1.1` | a capability, added | back up, replace, restart |
+| `1.0.1` → `1.0.2` | fixes | [replace the binary](../upgrading.md#replacing-an-installed-binary), start |
+| `1.0` → `1.1` | a capability, added | back up, replace, start |
 | `1.x` → `2.0` | a shape the product did not have: it splits, distributes, gains a console | the same three steps |
 
 A major is therefore **neither a rewrite, nor a new licence, nor a migration

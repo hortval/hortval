@@ -107,7 +107,7 @@ possible on the server and to expose as little as possible on the network:
 | The audit trail records every account, order, issuance and revocation. Each line is signed and chained to the one before it, and the chain starts from the installation identifier. | `audit.enabled` (`true`) | [Audit log](../administration/audit.md) |
 | `hortval audit verify` checks the trail, with or without the database, from the fingerprint of the signing key. It returns `0` when the trail holds and `6` when it does not. | — | [Verifying the trail](../administration/audit.md#verifying-the-trail) |
 | The audit signing key can be rotated; the old and the new key endorse each other. | — | [Audit log](../administration/audit.md) |
-| At startup and in `hortval validate`, a setting that weakens the posture is reported: a rate limit turned off, the audit trail off, CA revocation not propagated. | — | [Logging](../administration/logging.md) |
+| At startup, a setting that weakens the posture is reported: a rate limit turned off, the audit trail off, CA revocation not propagated. | — | [Logging](../administration/logging.md) |
 | `hortval diag` checks the installation as the service account sees it: the configuration, the directories, the database, the CA and the template. | — | [Diagnostics](../administration/diag.md) |
 
 ## Correct
@@ -116,7 +116,7 @@ possible on the server and to expose as little as possible on the network:
 |---|---|---|
 | A certificate that fails the check is revoked at the CA, with reason *superseded*. | `authorities[].disable-ca-revocation` (`false`) | [What the authority returns](../configuration/authorities.md#what-the-authority-returns) |
 | The authority behind a refused certificate is blocked: it accepts no new orders until an operator unlocks it or a test issuance passes. `hortval authority` lists, shows and revokes the refused certificates. | — | [Refused certificates and blocked authorities](../administration/authority.md) |
-| A check can be switched off only by a key named after it, set on the authority. Each such key is reported at every start and by `hortval validate`, and every certificate it lets through is written to the audit trail. | `issued-certificate.unsafe-skip-*` | [Switching a check off](../configuration/authorities.md#switching-a-check-off) |
+| A check can be switched off only by a key named after it, set on the authority. Each such key is reported at every start and by `hortval validate` and `hortval install`; `hortval adcs check` marks what it lets through as `[SKIPPED]`; every certificate it lets through is written to the audit trail. | `issued-certificate.unsafe-skip-*` | [Switching a check off](../configuration/authorities.md#switching-a-check-off) |
 | An ACME revocation is passed on to the CA, and retried until the CA applies it. | `authorities[].disable-ca-revocation` (`false`) | [Authorities → Revocation](../configuration/authorities.md#revocation) |
 | Once a certificate is revoked, its renewal window opens at once: a client that reads ARI renews it at its next check. | `renewal-info.*` | [Renewal Information](../configuration/renewal-info.md) |
 

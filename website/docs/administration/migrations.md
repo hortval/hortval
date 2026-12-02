@@ -28,8 +28,8 @@ comes — cannot land as a side effect of a process restarting.
 
 ## Upgrading
 
-Replace the binary and start Hortval. In the common case it applies what is
-missing and starts.
+Put the new binary in place with [`uninstall --binary`, then `install`](../upgrading.md#replacing-an-installed-binary),
+and start Hortval. In the common case it applies what is missing and starts.
 
 If it refuses, the message names what is pending:
 
@@ -42,10 +42,11 @@ Back up the database first:
 ```
 
 Back up first. On SQLite, Hortval ships the command — it snapshots the database
-and runs an integrity check on the result:
+and runs an integrity check on the result. The directory given to `--output` must
+exist. In an elevated console:
 
-```bash
-hortval backup create -f /etc/hortval/config.yml --output /backup/hortval.sqlite
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" backup create -f C:\ProgramData\hortval\config.yml --output D:\backup\hortval.sqlite
 ```
 
 On PostgreSQL and SQL Server, use your DBA's procedure (`pg_dump`, a native
@@ -53,8 +54,8 @@ backup). See [Backup](./backup.md).
 
 Then migrate:
 
-```bash
-hortval database migrate -f /etc/hortval/config.yml --confirm
+```powershell
+& "C:\Program Files\Hortval\hortval.exe" database migrate -f C:\ProgramData\hortval\config.yml --confirm
 ```
 
 `--confirm` is your acknowledgement that a backup exists. It is required only for
@@ -85,7 +86,7 @@ not a constraint we impose; it is the moment you would have chosen anyway, and
 the gate exists so a restart nobody decided cannot pick it for you.
 
 A minor adds capability, a patch fixes. Either way the upgrade is the same three
-steps: back up, replace the binary, restart.
+steps: back up, [replace the binary](../upgrading.md#replacing-an-installed-binary), start.
 
 Security fixes ship on the **latest minor release**. The previous minor keeps
 receiving them for **three months** after the next one is released, so you have
@@ -118,8 +119,8 @@ Every [changelog](../changelog/) entry until then carries its own "Breaking
 changes" section and an upgrade guide.
 
 **Security fixes before 1.0.0 ship on the latest 0.9.x only.** They come as a
-patch with a fourth number, which changes nothing but the fix: replace the binary
-and restart. v0.9.5.1 was the first: a crash of the HTTP/2 server Hortval exposes
+patch with a fourth number, which changes nothing but the fix: [replace the binary](../upgrading.md#replacing-an-installed-binary)
+and start. v0.9.5.1 was the first: a crash of the HTTP/2 server Hortval exposes
 on its ACME listener, reachable without authentication (Go advisory GO-2026-6617,
 closed by the Go 1.26.9 toolchain). An older 0.9.x does not receive them, so
 staying on one means planning the configuration edits of the upgrade instead. The
@@ -147,9 +148,12 @@ prefix and re-running resumes where it stopped.
 
 **`--sql`** is for reviewing an upgrade, or handing it to a DBA:
 
-```bash
-hortval database migrate -f /etc/hortval/config.yml --sql > schema.sql
+```powershell
+cmd /c '"C:\Program Files\Hortval\hortval.exe" database migrate -f C:\ProgramData\hortval\config.yml --sql > schema.sql'
 ```
+
+`cmd /c` writes the file in UTF-8. In Windows PowerShell 5.1, `>` writes UTF-16 and
+`Out-File -Encoding utf8` adds a byte-order mark.
 
 Progress goes to standard error, so the file runs as-is. Apply it **whole** — it
 carries the bookkeeping rows Hortval reads to know what has run. Statements are
