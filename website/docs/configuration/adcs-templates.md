@@ -29,19 +29,30 @@ Every template below is a duplicate of the built-in **Web Server** template, in
 1. Right-click **Web Server** → **Duplicate Template**.
 
    ![Duplicate Template on Web Server](/img/adcs/webserver-duplicate.png)
-2. **Compatibility** tab: **Windows Server 2016** for the certification
-   authority and the certificate recipient. The compatibility
-   level sets the template version; a version 1 template does not enforce its
-   minimum key size.
+2. **Compatibility** tab: set *Certification Authority* to **Windows Server
+   2016**, then *Certificate recipient* to **Windows 10 / Windows Server 2016**.
+   Each change opens a **Resulting changes** window that lists the options the
+   new level adds: click **OK** on both. The compatibility level sets the
+   template version; a version 1 template does not enforce its minimum key size.
 
    ![Compatibility tab, Windows Server 2016](/img/adcs/acme-template-server-compatibility.png)
+
+   ![Resulting changes window after setting the Certification Authority](/img/adcs/new-template-compatibility-changes-ca.png)
+
+   ![Resulting changes window after setting the Certificate recipient](/img/adcs/new-template-compatibility-changes-recipient.png)
 3. **General** tab: give the *Template display name* and the *Template name* the
    **same** value, without spaces (`ACME-Template-Server`). The template name is what
    `certificate-template:` names in Hortval's configuration. The validity
    period set here is the validity of the certificates issued.
 
    ![General tab, same display name and template name](/img/adcs/acme-template-server-general.png)
-4. **Cryptography** tab: the settings of the setup you chose, below.
+4. **Cryptography** tab, for ECDSA P-256 keys, which certbot, lego, acme.sh and
+   Caddy generate when nothing is said: *Provider Category* **Key Storage
+   Provider**, *Algorithm name* **ECDH_P256**, *Minimum key size* **256**. For
+   RSA keys, or for both, use the settings of
+   [RSA 3072 or more](#rsa-3072-or-more) or [ECDSA and RSA](#ecdsa-and-rsa).
+
+   ![Cryptography tab, Key Storage Provider, ECDH_P256, 256](/img/adcs/acme-template-server-cryptography.png)
 5. **Subject Name** tab: **Supply in the request**. Hortval sends the validated
    names in the request.
 
@@ -64,14 +75,42 @@ Every template below is a duplicate of the built-in **Web Server** template, in
 
    ![Security tab, Read and Enroll for Hortval-ServiceAccounts](/img/adcs/acme-template-server-security.png)
 
-8. Publish it on the CA, in `certsrv.msc` → *Certificate Templates* → *New* →
-   *Certificate Template to Issue*, or:
+### Publish the template on the CA
 
-   ```
-   certutil -config "PKI\LAB-RootCA" -SetCATemplates +ACME-Template-Server
-   ```
+The CA issues nothing from a template until it publishes it. On the CA, in
+`certsrv.msc`: right-click **Certificate Templates** → **New** → **Certificate
+Template to Issue**, select the template, then **OK**.
 
-   ![Enable Certificate Templates on the CA](/img/adcs/labrootca-enablecertificatetemplates.png)
+![Certificate Templates, New, Certificate Template to Issue](/img/adcs/labrootca-new-certificatetemplatetoissue.png)
+
+![Enable Certificate Templates on the CA](/img/adcs/labrootca-enablecertificatetemplates.png)
+
+Or, with `certutil`:
+
+```
+certutil -config "PKI\LAB-RootCA" -SetCATemplates +ACME-Template-Server
+```
+
+```
+0: ACME-Template-Server: Adding
+CertUtil: -SetCATemplates command completed successfully.
+```
+
+Check that the CA lists it, from the Hortval server for instance:
+
+```
+certutil -config "PKI\LAB-RootCA" -catemplates | findstr /i "ACME-Template-Server"
+```
+
+```
+ACME-Template-Server: ACME-Template-Server -- Auto-Enroll: Access is denied.
+```
+
+The line shows that the template is published. `Access is denied.` is about the
+account that runs `certutil`: an administrator who has *Read* on the template
+and not *Enroll* gets it. It says nothing of the service account, whose rights
+are checked by
+[`hortval adcs check`](./adcs.md#preflight-your-setup-hortval-adcs-check).
 
 After changing the **Security** tab of a template that is already published,
 unpublish and publish it again — the CA can keep answering on the previous
@@ -84,6 +123,8 @@ certutil -config "PKI\LAB-RootCA" -SetCATemplates "+ACME-Template-Server"
 
 A template that is not published, or whose name is misspelled, is refused with
 the same code, `0x80094800` (`CERTSRV_E_UNSUPPORTED_CERT_TYPE`): check both.
+
+### Grant the rights on the CA
 
 On the CA itself, `certsrv.msc` → *Properties* → *Security*: the group of the
 service accounts needs **Request Certificates**, and **Issue and Manage
@@ -111,8 +152,6 @@ in the ADCS hardening guide.
 | Provider Category | **Key Storage Provider** |
 | Algorithm name | **ECDH_P256** |
 | Minimum key size | **256** |
-
-![Cryptography tab, Key Storage Provider, ECDH_P256, 256](/img/adcs/acme-template-server-cryptography.png)
 
 What a CA with this template issued and refused, request by request:
 

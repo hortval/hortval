@@ -103,7 +103,7 @@ In plain English:
 
 The authority `ca1` plays **two roles** here: it secures Hortval's own HTTPS endpoint **and** signs the certificates your ACME clients request. Both use the same ADCS CA and the same template.
 
-`ca-name` (`PKI\\LAB-RootCA`) is the name of your ADCS certification authority — the backslash-separated form is `<server>\<CA common name>`. You can retrieve the exact value with `certutil -CA` on the ADCS host. `certificate-template` (`ACME-Template-Server`) is the name of the certificate template configured in ADCS for ACME enrollment. See [ADCS configuration](../configuration/adcs) for how to set up the template and permissions.
+`ca-name` (`PKI\\LAB-RootCA`) is the name of your ADCS certification authority — the backslash-separated form is `<server>\<CA common name>`. `certutil`, run with no argument on the Hortval server, shows it on its `Config:` line — see [Finding your CA Name](../configuration/authorities.md#finding-your-ca-name). `certificate-template` (`ACME-Template-Server`) is the name of the certificate template configured in ADCS for ACME enrollment. See [ADCS configuration](../configuration/adcs) for how to set up the template and permissions.
 
 ## Workers
 
@@ -139,7 +139,7 @@ The issuance policy must cover the server hostname — `.corp.internal/3` handle
 Before starting:
 
 - [ ] `server.url` is set to the hostname ACME clients will use
-- [ ] `ca-name` matches your ADCS CA exactly (check with `certutil -CA`)
+- [ ] `ca-name` matches your ADCS CA exactly (check with `certutil -config "<ca-name>" -ping`)
 - [ ] `certificate-template` exists in ADCS and is configured for ACME enrollment
 - [ ] The service account has enroll permission on the template
 - [ ] Work directory is writable

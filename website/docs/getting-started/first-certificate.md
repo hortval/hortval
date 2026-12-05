@@ -23,10 +23,36 @@ Each fiche covers HTTP-01 (standalone + webroot), DNS-01, renewal and revocation
 ## Prerequisites
 
 - Hortval running and accessible at `https://acme.corp.internal`
+- Your internal CA deployed to the OS trust store (see [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca) on the certbot fiche)
 - certbot installed on the target machine
 - Port **80** of the target machine reachable from the Hortval host, under the name Hortval's DNS resolver returns for it
 - The target machine's DNS name is allowed by your issuance policy
-- Your internal CA deployed to the OS trust store (see [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca) on the certbot fiche)
+
+Check the first two at once, from the target machine. An answer shows that the
+server is reachable and that this machine trusts the CA that issued its
+certificate:
+
+```bash
+curl -sS https://acme.corp.internal/acme/directory
+```
+
+```
+{"newNonce":"https://acme.corp.internal/acme/new-nonce","newAccount":"https://acme.corp.internal/acme/new-account","newOrder":"https://acme.corp.internal/acme/new-order","revokeCert":"https://acme.corp.internal/acme/revoke-cert","keyChange":"https://acme.corp.internal/acme/key-change","renewalInfo":"https://acme.corp.internal/acme/renewal-info"}
+```
+
+Then certbot:
+
+```bash
+certbot --version
+```
+
+```
+certbot 4.0.0
+```
+
+certbot listens on port 80 only while it requests the certificate. A port that
+is closed to the Hortval server shows when the request fails: see
+[Troubleshooting](#troubleshooting).
 
 ## Issue your first certificate
 
@@ -78,5 +104,18 @@ The issuer is your internal CA. The subject is empty and the name is in the Subj
 If this minimal scenario fails, the [certbot fiche](../clients/certbot.md) has the comprehensive coverage. Three most common causes on a fresh setup:
 
 - **TLS handshake fails before any cert request** (`CERTIFICATE_VERIFY_FAILED`): the internal CA isn't in the OS trust store, or certbot was installed with pip or Docker and `REQUESTS_CA_BUNDLE` isn't set. Re-read [Trusting your internal CA](../clients/certbot.md#trusting-your-internal-ca).
-- **Challenge validation fails**: port 80 isn't reachable from Hortval's host, or certbot can't bind it (run as root or grant `cap_net_bind_service`).
+- **Challenge validation fails**: port 80 isn't reachable from Hortval's host, or certbot can't bind it (run as root or grant `cap_net_bind_service`). certbot only says:
+
+  ```
+  Certbot failed to authenticate some domains (authenticator: standalone). The Certificate Authority reported these problems:
+  Some challenges have failed.
+  ```
+
+  The reason is in Hortval's log, on the server (see [Logging](../administration/logging.md)). When the Hortval server gets no answer from port 80 of the target machine:
+
+  ```
+  "msg":"Challenge not validated" ... "reason":"target-not-serving" ... "error":"no address of app.corp.internal served the challenge: 1 probed this attempt — 1x http-01: http://app.corp.internal/.well-known/acme-challenge/<token>: context deadline exceeded"
+  ```
+
+  Open port 80 of the target machine to the Hortval server, then run certbot again.
 - **DNS name rejected**: the target FQDN is outside the allow list of your [issuance policy](../configuration/issuance-policies.md).

@@ -109,8 +109,10 @@ database:
 There is then no `database-password.yml`.
 
 The identity used is the **account of the Hortval process**, so it is the one
-that needs a SQL Server login and permissions on the database. A domain account
-or a group Managed Service Account (gMSA) — see
+that needs a SQL Server login and permissions on the database: the commands that
+create them are in
+[Installation → With PostgreSQL or SQL Server](../getting-started/installation.md#external-database).
+A domain account or a group Managed Service Account (gMSA) — see
 [Installation](../getting-started/installation.md#windows-service) for the account
 model.
 

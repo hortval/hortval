@@ -109,6 +109,26 @@ deny:
   - "=legacy.corp.internal"
 ```
 
+## Adding a zone
+
+A name is issued only when its zone is declared in two places:
+
+1. **In `dns.allow` of the issuance policy.** A name that no rule allows is
+   refused when the client creates its order. The client receives:
+
+   ```
+   DNS names not allowed: app.other.example
+   ```
+
+2. **In the `zones` of the DNS validation profile the policy uses.** The profile
+   says which resolver answers for the zone and which resolved addresses are
+   accepted: see [DNS validation profiles](./dns-profiles.md). A zone the policy
+   allows and the profile does not declare is also refused when the order is
+   created, before any challenge.
+
+Check the file with `hortval validate`, then restart the service: see
+[Start, stop, status](../administration/start-stop-status.md).
+
 ## DNS Name Normalization
 
 Before matching, all DNS names are:

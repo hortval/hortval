@@ -16,12 +16,15 @@ On Windows, one command puts Hortval in place: `hortval install`, from an
 | 2 | `hortval start` | starts the service and shows its boot |
 
 Already have a configuration file? `hortval install -f <config>` installs it
-without asking; the licence then comes after (step 3 below).
+without asking; the licence then comes after (step 2 below).
 
 Registering the services is **Windows only**. Read [Linux and macOS](#linux-and-macos)
 before you plan anything there.
 
 ## Requirements
+
+The commands that put each requirement in place, and the ones that check it, are
+on [Before you install](prerequisites.md).
 
 | Requirement | Detail |
 |---|---|
@@ -98,7 +101,30 @@ installation that declares a service account they are carried out *by that
 account*, through the control service `install` registered. Choosing between
 them, and the `.lic` file: [License](license.md).
 
-## Step 3 — Start it
+## Step 3 — Open the port to ACME clients
+
+:::warning `hortval install` creates no firewall rule
+With the Windows firewall on, the server answers on its own machine and nowhere
+else: until the listening port is open, no ACME client reaches it.
+:::
+
+Allow the listening port for the Hortval binary, from the elevated console:
+
+```powershell
+New-NetFirewallRule -DisplayName "Hortval ACME (HTTPS)" -Direction Inbound -Protocol TCP -LocalPort 443 -Program "C:\Program Files\Hortval\hortval.exe" -Action Allow
+```
+
+```
+DisplayName                   : Hortval ACME (HTTPS)
+Enabled                       : True
+Profile                       : Any
+Direction                     : Inbound
+Action                        : Allow
+...
+PrimaryStatus                 : OK
+```
+
+## Step 4 — Start it
 
 `install` does not start the service: it arms the start at boot. Start it now:
 
@@ -109,6 +135,21 @@ them, and the `.lic` file: [License](license.md).
 `start` follows the boot in your console and ends with `hortval is running.`
 A refusal at boot — a missing licence, a template that will not enroll — is
 printed there.
+
+Test the port **from another machine**. Run on the Hortval server itself, the
+test succeeds even when the port is closed to everyone else:
+
+```powershell
+Test-NetConnection t0-core.lab.local -Port 443
+```
+
+```
+TcpTestSucceeded : True
+```
+
+Without the rule of step 3, the same test ends with
+`WARNING: TCP connect to (192.168.161.30 : 443) failed` and
+`TcpTestSucceeded : False`.
 
 Then check what the machine allows, for you and for the service account (see
 [diag](../administration/diag.md); [Start, stop, status](../administration/start-stop-status.md)
@@ -345,6 +386,49 @@ ALTER ROLE db_owner ADD MEMBER hortval;
 
 `DEFAULT_SCHEMA` is where Hortval creates and reads its tables; without it, they go to
 `dbo`.
+
+With [Windows integrated authentication](../configuration/database.md#windows-integrated-authentication),
+which the questions of `hortval install` propose first for SQL Server, there is no SQL
+account and no password: the login is the service account itself. Create the login
+**first**: `CREATE USER` succeeds without it, and nothing says that the login is missing.
+
+```sql
+CREATE LOGIN [LAB\gmsa-t0core$] FROM WINDOWS;
+CREATE DATABASE hortval;
+GO
+USE hortval;
+GO
+CREATE SCHEMA hortval;
+GO
+CREATE USER [LAB\gmsa-t0core$] FOR LOGIN [LAB\gmsa-t0core$] WITH DEFAULT_SCHEMA = hortval;
+ALTER ROLE db_owner ADD MEMBER [LAB\gmsa-t0core$];
+GO
+USE master;
+GO
+GRANT VIEW SERVER STATE TO [LAB\gmsa-t0core$];
+GO
+```
+
+`VIEW SERVER STATE` lets Hortval read how its connection authenticated, Kerberos or
+NTLM, and report it. Without it, `hortval database check` answers
+`authentication method unverified` — see
+[Check that it is really Kerberos](../configuration/database.md#check-that-it-is-really-kerberos).
+
+None of these commands prints anything when it succeeds. Check that the instance has
+the login:
+
+```sql
+SELECT name, type_desc FROM sys.server_principals WHERE name = 'LAB\gmsa-t0core$';
+GO
+```
+
+```
+name                 type_desc
+-------------------- -------------
+LAB\gmsa-t0core$     WINDOWS_LOGIN
+
+(1 rows affected)
+```
 
 **2. Give the database server a certificate**, so that Hortval encrypts the connection
 and checks which server answers: see

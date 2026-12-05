@@ -160,7 +160,7 @@ authorities:
     type: adcs                         # adcs/adcs-native (in-process, default) | adcs-cli (certreq.exe) | fake
     disable-ca-revocation: false       # default — propagate revocations to the CA (needs the Certificate Manager role)
     configuration:
-      ca-name: "PKI\\LAB-RootCA"       # as shown by certutil -CA
+      ca-name: "PKI\\LAB-RootCA"       # <host>\<CA name>, from the Config: line of certutil
       certificate-template: "ACME-Template-Server"
       default-timeout: 4m              # keep below workers.max-job-duration (default 5m)
       # Taken from the Windows system directory by default.

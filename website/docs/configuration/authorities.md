@@ -62,7 +62,7 @@ fallback, not for heavy issuance/revocation volume.
 
 | Field | Default | Applies to | Description |
 |---|---|---|---|
-| `ca-name` | — | both | Full CA name as shown by `certutil -CA` (e.g. `PKI\LAB-RootCA`) |
+| `ca-name` | — | both | Full CA name, `<host>\<CA name>` (e.g. `PKI\LAB-RootCA`) — see [Finding your CA Name](#finding-your-ca-name) |
 | `certificate-template` | — | both | ADCS certificate template name for ACME issuance |
 | `default-timeout` | `4m` | both | Maximum wait time for a single ADCS request. Keep it **below** `workers.max-job-duration` (default `5m`) so the ADCS timeout — not the surrounding job deadline — bounds the call; Hortval warns at startup if it is greater than or equal to `max-job-duration`. |
 | `certreq-path` | system directory | `adcs-cli` only | Path to `certreq.exe` (enrollment). Ignored by the native connector. |
@@ -88,11 +88,38 @@ certutil-path: "tools\\certutil.exe" is a relative path — it would be resolved
 
 ### Finding your CA Name
 
+On the Hortval server, or on any machine of the domain:
+
 ```powershell
-certutil -CA
+certutil
 ```
 
-The output shows the CA name in the format `Machine\CAName`. Use this exact string in `ca-name`.
+```
+Entry 0:
+  Name:                         "LAB-RootCA"
+...
+  Config:                       "PKI.lab.local\LAB-RootCA"
+...
+CertUtil: -dump command completed successfully.
+```
+
+The `Config:` line is the value of `ca-name`. The short name of the host is
+accepted too: `PKI\LAB-RootCA`, the form the examples on this site use.
+
+Check the name, and that the CA answers from this machine:
+
+```powershell
+certutil -config "PKI\LAB-RootCA" -ping
+```
+
+```
+Connecting to PKI\LAB-RootCA ...
+Server "LAB-RootCA" ICertRequest2 interface is alive (0ms)
+CertUtil: -ping command completed successfully.
+```
+
+A name that matches no CA is refused with `The parameter is incorrect.
+0x80070057 (WIN32: 87 ERROR_INVALID_PARAMETER)`.
 
 ### Certificate Template Requirements
 

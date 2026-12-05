@@ -25,7 +25,7 @@ The installer adds its own cron entry; there is nothing else to schedule.
 - **CSR EKU — pass `--extended-key-usage serverAuth`**: by default acme.sh asks for `serverAuth,clientAuth`, and the default issuance policy refuses `clientAuth`:
 
   ```
-  {"detail":"EKU 1.3.6.1.5.5.7.3.2 in CSR not allowed by policy \"default\" (add it to csr.allowed-extra-eku to permit)","status":400,"type":"urn:ietf:params:acme:error:badCSR"}
+  {"detail":"EKU clientAuth (1.3.6.1.5.5.7.3.2) in CSR not allowed by policy \"default\" (add it to csr.allowed-extra-eku to permit)","status":400,"type":"urn:ietf:params:acme:error:badCSR"}
   ```
 
   With `--extended-key-usage serverAuth` the certificate is issued with the EKU of your ADCS template. acme.sh records the flag in the certificate's configuration (`Le_ExtKeyUse='serverAuth'`), so renewals keep it.

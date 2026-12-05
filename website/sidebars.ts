@@ -16,6 +16,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Getting started',
       items: [
+        'getting-started/prerequisites',
         'getting-started/installation',
         'getting-started/wizard',
         'getting-started/license',
